@@ -32,6 +32,7 @@ private:
     float sampleRate_ = 48000.0f;
     float phase_ = 0.0f;        // 0..1
     float phaseInc_ = 0.0f;     // per-sample phase delta
+    float tri_ = 0.0f;          // leaky-integrator state for the triangle
     Waveform waveform_ = Waveform::Sine;
 
     // Karplus-Strong state. Sized to hold a delay line for ~28 Hz at 48 kHz

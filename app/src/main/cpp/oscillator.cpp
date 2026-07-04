@@ -7,11 +7,40 @@ namespace synthpiano {
 
 namespace {
 constexpr float kTwoPi = 6.28318530717958647692f;
+
+// Two-sample polynomial residual (PolyBLEP) for a unit downward step at
+// phase 0. Subtracting it from a waveform with a -2 discontinuity at the
+// wrap (naive saw) or adding/subtracting around square edges removes the
+// bulk of the aliasing for a couple of mul/adds per sample. t = phase in
+// [0,1), dt = per-sample phase increment.
+inline float polyblep(float t, float dt) {
+    if (t < dt) {
+        const float x = t / dt;
+        return x + x - x * x - 1.0f;
+    }
+    if (t > 1.0f - dt) {
+        const float x = (t - 1.0f) / dt;
+        return x * x + x + x + 1.0f;
+    }
+    return 0.0f;
 }
+
+// Band-limited square: naive square with PolyBLEP corrections at the
+// rising edge (phase 0) and falling edge (phase 0.5).
+inline float blepSquare(float p, float dt) {
+    float s = (p < 0.5f) ? 1.0f : -1.0f;
+    s += polyblep(p, dt);
+    float t2 = p + 0.5f;
+    if (t2 >= 1.0f) t2 -= 1.0f;
+    s -= polyblep(t2, dt);
+    return s;
+}
+} // namespace
 
 void Oscillator::reset(float sampleRate, float frequencyHz) {
     sampleRate_ = sampleRate;
     phase_ = 0.0f;
+    tri_ = 0.0f;
     ksBuffer_.fill(0.0f);
     ksSize_ = 1;
     ksReadIdx_ = 0;
@@ -57,20 +86,24 @@ float Oscillator::tick() {
     }
 
     const float p = phase_;
-    phase_ += phaseInc_;
+    const float dt = phaseInc_;
+    phase_ += dt;
     if (phase_ >= 1.0f) phase_ -= 1.0f;
 
     switch (waveform_) {
         case Waveform::Sine:
             return std::sin(p * kTwoPi);
         case Waveform::Square:
-            return (p < 0.5f) ? 1.0f : -1.0f;
+            return blepSquare(p, dt);
         case Waveform::Saw:
-            return 2.0f * p - 1.0f;
+            return 2.0f * p - 1.0f - polyblep(p, dt);
         case Waveform::Triangle: {
-            // Triangle: |2x-1| mapped to [-1, 1]
-            const float t = 2.0f * p - 1.0f;
-            return 2.0f * std::fabs(t) - 1.0f;
+            // Leaky integration of the band-limited square yields a
+            // band-limited triangle (slope ±4/period ⇒ the 4·dt scale
+            // lands on ±1 peaks). The 0.9995 leak is a ~4 Hz high-pass
+            // that bleeds off DC without touching audible content.
+            tri_ = tri_ * 0.9995f + blepSquare(p, dt) * 4.0f * dt;
+            return tri_;
         }
         case Waveform::Piano:
             return 0.0f;  // handled above
