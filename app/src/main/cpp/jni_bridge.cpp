@@ -73,6 +73,12 @@ Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativePostChannelPressure
 }
 
 JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativePostPitchBend(JNIEnv*, jobject,
+                                                                            jlong h, jfloat v) {
+    if (auto* e = asEngine(h)) e->postPitchBend(v);
+}
+
+JNIEXPORT void JNICALL
 Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetWaveform(JNIEnv*, jobject, jlong h,
                                                                           jint wf) {
     if (auto* e = asEngine(h)) e->setWaveform(static_cast<Waveform>(wf));

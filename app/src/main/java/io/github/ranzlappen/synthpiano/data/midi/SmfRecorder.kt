@@ -5,7 +5,9 @@ import io.github.ranzlappen.synthpiano.audio.ControlCaptureEvent
 import io.github.ranzlappen.synthpiano.audio.NoteCaptureEvent
 import io.github.ranzlappen.synthpiano.audio.SynthController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -20,11 +22,11 @@ import java.io.File
  * velocity — a `.mid` file written here can be re-imported losslessly
  * into the editor (modulo the simple fixed-tempo timing model we use).
  *
- * Timing model: real-time elapsed → ticks at [recordingBpm], PPQ
- * [MidiTiming.DEFAULT_PPQ]. Tempo defaults to 120 BPM but can be set
- * per-recording (e.g. from a metronome BPM). Note On / Note Off pairs
- * match by FIFO on (channel, midi), so overlapping retriggers of the
- * same key round-trip correctly.
+ * Timing model: real-time elapsed → ticks at the BPM passed to [start]
+ * (e.g. the metronome BPM at the moment recording begins), PPQ
+ * [MidiTiming.DEFAULT_PPQ]. Note On / Note Off pairs match by FIFO on
+ * (channel, midi), so overlapping retriggers of the same key round-trip
+ * correctly.
  *
  * All captured sources (touch, hardware keyboard, MIDI input, score
  * playback) are written to the same channel 0 in v1 — the file format
@@ -32,20 +34,33 @@ import java.io.File
  * expose that.
  */
 class SmfRecorder(
-    private val synth: SynthController,
+    private val noteEvents: SharedFlow<NoteCaptureEvent>,
+    private val controlEvents: SharedFlow<ControlCaptureEvent>,
     private val scope: CoroutineScope,
-    private val recordingBpm: Int = MidiTiming.DEFAULT_BPM,
+    private val onStop: () -> Unit = {},
 ) {
+    constructor(synth: SynthController, scope: CoroutineScope) : this(
+        noteEvents = synth.noteEvents,
+        controlEvents = synth.controlEvents,
+        scope = scope,
+        // Belt-and-braces: if the recording ended while a pedal was held the
+        // engine will keep voices sustained until something releases it.
+        // Force pedal-off so we leave the engine in a clean state.
+        onStop = { synth.setSustainPedal(false) },
+    )
+
     private var noteJob: Job? = null
     private var controlJob: Job? = null
     private var startNanos: Long = 0L
+    private var bpm: Int = MidiTiming.DEFAULT_BPM
     private var capture: MutableList<NoteCaptureEvent> = mutableListOf()
     private var controlCapture: MutableList<ControlCaptureEvent> = mutableListOf()
     private var currentPath: String? = null
 
-    fun start(filePath: String) {
+    fun start(filePath: String, bpm: Int = MidiTiming.DEFAULT_BPM) {
         if (noteJob != null) return
         currentPath = filePath
+        this.bpm = bpm.coerceIn(20, 300)
         // Fresh lists per recording. Previous runs' collector lambdas
         // (already cancelled) are still bound to their own lists, so any
         // stray event they emit during cancellation will land there, not here.
@@ -53,17 +68,22 @@ class SmfRecorder(
         capture = captureList
         val controlList = mutableListOf<ControlCaptureEvent>()
         controlCapture = controlList
-        startNanos = System.nanoTime()
-        noteJob = scope.launch {
-            synth.noteEvents.collect { ev ->
+        // UNDISPATCHED runs each collector on the caller's stack up to its
+        // first suspension, which happens *inside* collect — i.e. after the
+        // SharedFlow subscription is registered. The flows have replay=0, so
+        // without this a note played right after start() would be emitted
+        // before the collectors subscribe and silently dropped.
+        noteJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            noteEvents.collect { ev ->
                 synchronized(captureList) { captureList += ev }
             }
         }
-        controlJob = scope.launch {
-            synth.controlEvents.collect { ev ->
+        controlJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            controlEvents.collect { ev ->
                 synchronized(controlList) { controlList += ev }
             }
         }
+        startNanos = System.nanoTime()
     }
 
     /** Stop collecting, write the SMF file, and return its path (or null on failure / nothing recorded). */
@@ -80,10 +100,7 @@ class SmfRecorder(
         val snapshot: List<NoteCaptureEvent> = synchronized(captureList) { captureList.toList() }
         val controlList = controlCapture
         val controlSnapshot: List<ControlCaptureEvent> = synchronized(controlList) { controlList.toList() }
-        // Belt-and-braces: if the recording ended while a pedal was held the
-        // engine will keep voices sustained until something releases it.
-        // Force pedal-off here so we leave the engine in a clean state.
-        synth.setSustainPedal(false)
+        onStop()
         val score = buildScore(snapshot, controlSnapshot, title)
         return try {
             val out = File(path)
@@ -106,7 +123,7 @@ class SmfRecorder(
         title: String?,
     ): MidiScore {
         val tempoMap = mutableListOf(
-            TempoEvent(0, MidiTiming.bpmToMicrosPerQuarter(recordingBpm)),
+            TempoEvent(0, MidiTiming.bpmToMicrosPerQuarter(bpm)),
         )
         val controls = buildControlEvents(controlEvents)
         if (events.isEmpty()) {
@@ -125,7 +142,7 @@ class SmfRecorder(
 
         for (ev in sorted) {
             val microsRel = (ev.tNanos - startNanos) / 1_000L
-            val tick = MidiTiming.microsToTicks(microsRel, recordingBpm, MidiTiming.DEFAULT_PPQ)
+            val tick = MidiTiming.microsToTicks(microsRel, bpm, MidiTiming.DEFAULT_PPQ)
             val key = ev.midi and 0xFF
             if (ev.on) {
                 val velocityByte = (ev.velocity.coerceIn(0f, 1f) * 127f).toInt().coerceIn(1, 127)
@@ -148,7 +165,7 @@ class SmfRecorder(
         if (pending.values.any { it.isNotEmpty() }) {
             val lastTick = MidiTiming.microsToTicks(
                 (sorted.last().tNanos - startNanos) / 1_000L,
-                recordingBpm,
+                bpm,
                 MidiTiming.DEFAULT_PPQ,
             )
             for ((key, queue) in pending) {
@@ -183,7 +200,7 @@ class SmfRecorder(
         val out = mutableListOf<ControlEvent>()
         for (ev in events.sortedBy { it.tNanos }) {
             val microsRel = (ev.tNanos - startNanos) / 1_000L
-            val tick = MidiTiming.microsToTicks(microsRel, recordingBpm, MidiTiming.DEFAULT_PPQ)
+            val tick = MidiTiming.microsToTicks(microsRel, bpm, MidiTiming.DEFAULT_PPQ)
                 .coerceAtLeast(0)
             val value = when (ev.kind) {
                 ControlKind.SUSTAIN -> if (ev.value >= 0.5f) 127 else 0

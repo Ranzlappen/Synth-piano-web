@@ -21,6 +21,10 @@ struct VoiceModParams {
     std::atomic<float> expression{1.0f};
     // Channel aftertouch: 0..1. Adds 0..pressureSensitivity gain on top of velocity.
     std::atomic<float> channelPressure{0.0f};
+    // Pitch-bend wheel: -1..+1 mapped to ±2 semitones. Read once per block;
+    // does not re-pitch the Karplus-Strong (Piano) delay line, which is
+    // fixed at excite time.
+    std::atomic<float> pitchBend{0.0f};
 };
 
 class Voice {
@@ -81,6 +85,7 @@ private:
     float currentFreq_ = 440.0f;
     float targetFreq_ = 440.0f;
     float freqDelta_ = 0.0f;  // per-sample increment toward targetFreq_; 0 when settled
+    float bendMult_ = 1.0f;   // last-applied pitch-bend frequency multiplier
 };
 
 } // namespace synthpiano

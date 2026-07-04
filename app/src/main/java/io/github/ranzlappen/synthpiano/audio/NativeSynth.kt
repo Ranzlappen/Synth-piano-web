@@ -57,6 +57,10 @@ class NativeSynth {
     fun setChannelPressure(value: Float) =
         nativePostChannelPressure(handle, value.coerceIn(0f, 1f))
 
+    /** Pitch-bend wheel in [-1, 1]; the engine maps full deflection to ±2 semitones. */
+    fun postPitchBend(value: Float) =
+        nativePostPitchBend(handle, value.coerceIn(-1f, 1f))
+
     fun setWaveform(w: Waveform) = nativeSetWaveform(handle, w.ordinal)
 
     fun setAdsr(attackSec: Float, decaySec: Float, sustain: Float, releaseSec: Float) =
@@ -150,6 +154,7 @@ class NativeSynth {
     private external fun nativePostSustain(handle: Long, down: Boolean)
     private external fun nativePostExpression(handle: Long, value: Float)
     private external fun nativePostChannelPressure(handle: Long, value: Float)
+    private external fun nativePostPitchBend(handle: Long, value: Float)
 
     private external fun nativeSetWaveform(handle: Long, type: Int)
     private external fun nativeSetAdsr(

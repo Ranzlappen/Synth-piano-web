@@ -147,6 +147,7 @@ class SynthController(private val engine: NativeSynth) {
         engine.postSustain(false)
         engine.setExpression(1f)
         engine.setChannelPressure(0f)
+        engine.postPitchBend(0f)
         engine.stop()
         _heldNotes.value = emptySet()
         _heldBySource.value = emptyMap()
@@ -189,6 +190,7 @@ class SynthController(private val engine: NativeSynth) {
         engine.postSustain(false)
         engine.setExpression(1f)
         engine.setChannelPressure(0f)
+        engine.postPitchBend(0f)
         _heldNotes.value = emptySet()
         _heldBySource.value = emptyMap()
     }
@@ -218,6 +220,16 @@ class SynthController(private val engine: NativeSynth) {
         _controlEvents.tryEmit(
             ControlCaptureEvent(ControlKind.EXPRESSION, safe, source, System.nanoTime()),
         )
+    }
+
+    /**
+     * Pitch-bend wheel in [-1, 1] (14-bit MIDI value re-centered on 0).
+     * Routed through the engine's event ring; full deflection is ±2
+     * semitones. Not captured on [controlEvents] in v1 — [ControlKind]
+     * has no pitch-bend member yet, so recordings don't persist bends.
+     */
+    fun setPitchBend(value: Float) {
+        engine.postPitchBend(value.coerceIn(-1f, 1f))
     }
 
     /** Channel aftertouch (status 0xD0) in [0, 1]. */

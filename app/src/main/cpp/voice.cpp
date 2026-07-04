@@ -38,6 +38,9 @@ void Voice::noteOn(int32_t midiNote, float velocity, Waveform wf, const AdsrPara
         freqDelta_ = 0.0f;
     }
     osc_.setWaveform(wf);
+    // The current wheel value is re-applied on the first render block
+    // (bendMult_ mismatch check), so a held bend carries into new notes.
+    bendMult_ = 1.0f;
     osc_.setFrequency(currentFreq_);
     if (wf == Waveform::Piano) osc_.excite(midiNote);
     envelope_.noteOn(adsr);
@@ -80,6 +83,16 @@ void Voice::renderAdd(float* out, int32_t numFrames, const AdsrParams& adsr,
     const float driveAmount = 1.0f + drive * 4.0f;
     const bool driveActive = drive > 1e-3f;
 
+    // Pitch bend: shared wheel value, ±2 semitones, read once per block.
+    // Retune only when the multiplier changed so the steady-state cost is
+    // zero; per-block granularity (~2-10 ms) is smooth enough for a wheel.
+    const float bend = mod.pitchBend.load(std::memory_order_relaxed);
+    const float bendMult = std::exp2(bend * (2.0f / 12.0f));
+    if (bendMult != bendMult_) {
+        bendMult_ = bendMult;
+        osc_.setFrequency(currentFreq_ * bendMult_);
+    }
+
     for (int32_t i = 0; i < numFrames; ++i) {
         if (freqDelta_ != 0.0f) {
             currentFreq_ += freqDelta_;
@@ -88,7 +101,7 @@ void Voice::renderAdd(float* out, int32_t numFrames, const AdsrParams& adsr,
                 currentFreq_ = targetFreq_;
                 freqDelta_ = 0.0f;
             }
-            osc_.setFrequency(currentFreq_);
+            osc_.setFrequency(currentFreq_ * bendMult_);
         }
         const float env = envelope_.tick(adsr);
         float oscSample = osc_.tick();

@@ -108,6 +108,9 @@ fun SynthAppRoot(
     val recorder = remember { WavRecorder(synth) }
     val smfRecorder = remember { SmfRecorder(synth, scope) }
     val session = remember { RecordingSession(recorder, smfRecorder, scope) }
+    // Snapshotted at record-start so the .mid sidecar's bar grid matches
+    // the metronome tempo the user actually played against.
+    val tempoBpm by prefs.tempoBpm.collectAsState(initial = 120)
     val isRecording by session.isRecording.collectAsState()
     val elapsed by session.elapsedMs.collectAsState()
     val lastPath by session.lastPath.collectAsState()
@@ -136,7 +139,7 @@ fun SynthAppRoot(
                 isRecording = isRecording,
                 elapsedMs = elapsed,
                 hasLastRecording = lastPath != null,
-                onRecordToggle = { session.toggle(ctx) },
+                onRecordToggle = { session.toggle(ctx, tempoBpm) },
                 onShareLast = { session.shareLast(ctx) },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))

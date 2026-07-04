@@ -26,6 +26,7 @@ constexpr int32_t kMaxVoices = 16;
 //   Sustain          → 0.0 (released) or 1.0 (held)
 //   Expression       → 0..1 (CC#11 / 127)
 //   ChannelPressure  → 0..1 (pressure / 127)
+//   PitchBend        → -1..+1 (14-bit wheel, center 0; ±2 semitones)
 struct NoteEvent {
     enum class Kind : int8_t {
         NoteOn,
@@ -34,6 +35,7 @@ struct NoteEvent {
         Sustain,
         Expression,
         ChannelPressure,
+        PitchBend,
     };
     Kind kind = Kind::NoteOff;
     int8_t midiNote = 0;
@@ -56,6 +58,7 @@ public:
     bool postSustain(bool down);
     bool postExpression(float value);          // 0..1
     bool postChannelPressure(float value);     // 0..1
+    bool postPitchBend(float value);           // -1..+1
 
     void setWaveform(Waveform w) { waveform_.store(static_cast<int32_t>(w), std::memory_order_relaxed); }
     void setMasterAmp(float a) { masterAmp_.store(a, std::memory_order_relaxed); }

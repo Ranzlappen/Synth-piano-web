@@ -46,15 +46,17 @@ class RecordingSession(
 
     private var tickJob: Job? = null
 
-    fun toggle(ctx: Context) {
-        if (_isRecording.value) stop() else start(ctx)
+    /** [bpm] is the tempo the paired `.mid` file is tagged with — pass the
+     *  live metronome BPM so the editor's bar grid lines up with the take. */
+    fun toggle(ctx: Context, bpm: Int) {
+        if (_isRecording.value) stop() else start(ctx, bpm)
     }
 
-    fun start(ctx: Context) {
+    fun start(ctx: Context, bpm: Int) {
         if (_isRecording.value) return
         val path = recorder.start(ctx) ?: return
         _lastPath.value = path
-        smfRecorder.start(midiSiblingPath(path))
+        smfRecorder.start(midiSiblingPath(path), bpm)
         _isRecording.value = true
         _elapsedMs.value = 0L
         val startedAt = System.currentTimeMillis()

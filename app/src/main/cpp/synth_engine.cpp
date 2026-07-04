@@ -144,6 +144,13 @@ bool SynthEngine::postChannelPressure(float value) {
     return tryPost(e);
 }
 
+bool SynthEngine::postPitchBend(float value) {
+    NoteEvent e{};
+    e.kind = NoteEvent::Kind::PitchBend;
+    e.velocity = value;
+    return tryPost(e);
+}
+
 void SynthEngine::drainEvents() {
     const int32_t r = readIdx_.load(std::memory_order_relaxed);
     const int32_t w = writeIdx_.load(std::memory_order_acquire);
@@ -255,6 +262,13 @@ void SynthEngine::applyEvent(const NoteEvent& e) {
             if (v < 0.0f) v = 0.0f;
             if (v > 1.0f) v = 1.0f;
             mod_.channelPressure.store(v, std::memory_order_relaxed);
+            break;
+        }
+        case NoteEvent::Kind::PitchBend: {
+            float v = e.velocity;
+            if (v < -1.0f) v = -1.0f;
+            if (v > 1.0f) v = 1.0f;
+            mod_.pitchBend.store(v, std::memory_order_relaxed);
             break;
         }
     }
