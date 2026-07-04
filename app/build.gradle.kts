@@ -119,6 +119,9 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // android.util.Log calls inside production classes (e.g. SmfRecorder)
+        // no-op in JVM unit tests instead of throwing "not mocked".
+        unitTests.isReturnDefaultValues = true
     }
 
     lint {
