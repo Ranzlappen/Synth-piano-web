@@ -32,6 +32,13 @@
     <string name="dj_load_a">→ A</string>
     <string name="dj_load_b">→ B</string>
     <string name="dj_load_failed">Couldn\'t load track: %1$s</string>
+    <string name="dj_eq_low">LOW</string>
+    <string name="dj_eq_mid">MID</string>
+    <string name="dj_eq_high">HI</string>
+    <string name="dj_loop_in">IN</string>
+    <string name="dj_loop_out">LOOP</string>
+    <string name="dj_loop_exit">EXIT</string>
+    <string name="dj_vinyl">VINYL</string>
 
     <!-- Synth controls -->
     <string name="waveform">Waveform</string>

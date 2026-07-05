@@ -52,6 +52,12 @@ class DjDeckUiState {
     var waveform: FloatArray? by mutableStateOf(null)
     var framesPerBucket: Long by mutableStateOf(0L)
 
+    /** Buckets of [waveform] actually covered by the decoded track. */
+    var waveformBuckets: Int by mutableIntStateOf(0)
+
+    /** Deck output level 0..1 with display decay; fed by [DjController.refreshPositions]. */
+    var peakLevel: Float by mutableFloatStateOf(0f)
+
     /** True when the track hit the 12-minute cap and was cut short. */
     var truncated: Boolean by mutableStateOf(false)
 
@@ -80,7 +86,8 @@ class DjDeckUiState {
  * paused they scratch — the playhead chases the platter angle audibly.
  */
 class DjController(
-    private val appContext: Context,
+    /** Application context; null only in JVM tests, which never call [load]. */
+    private val appContext: Context?,
     private val native: DjNative = NativeDj(),
 ) {
     val deckA = DjDeckUiState()
@@ -112,6 +119,7 @@ class DjController(
 
     /** Decode [uri] into [id]'s native buffer, replacing whatever was there. */
     fun load(id: DeckId, uri: Uri, displayName: String? = null) {
+        val ctx = appContext ?: return
         ensureStarted()
         val state = state(id)
         loadJobs[id.ordinal]?.cancel()
@@ -126,7 +134,7 @@ class DjController(
         state.title = displayName ?: queryDisplayName(uri) ?: uri.lastPathSegment
 
         loadJobs[id.ordinal] = scope.launch {
-            when (val result = TrackDecoder.decode(appContext, uri, id.ordinal, native) { p ->
+            when (val result = TrackDecoder.decode(ctx, uri, id.ordinal, native) { p ->
                 state.loadProgress = p
             }) {
                 is DecodeResult.Success -> {
@@ -135,6 +143,10 @@ class DjController(
                     state.durationMs = result.durationMs.toInt()
                     state.waveform = result.waveform
                     state.framesPerBucket = result.framesPerBucket
+                    state.waveformBuckets =
+                        ((result.frames + result.framesPerBucket - 1) / result.framesPerBucket)
+                            .toInt()
+                            .coerceIn(1, TrackDecoder.OVERVIEW_BUCKETS)
                     state.truncated = result.truncated
                     state.error = null
                     state.isPrepared = true
@@ -195,6 +207,16 @@ class DjController(
         setPitchPercent(id, state.pitchPercent)  // re-clamp into the new range
     }
 
+    /** Cycle ±8 → ±16 → ±50 (the range chip on each deck). */
+    fun cyclePitchRange(id: DeckId) {
+        val next = when (state(id).pitchRange) {
+            PitchRange.EIGHT -> PitchRange.SIXTEEN
+            PitchRange.SIXTEEN -> PitchRange.FIFTY
+            PitchRange.FIFTY -> PitchRange.EIGHT
+        }
+        setPitchRange(id, next)
+    }
+
     fun setVolume(id: DeckId, v: Float) {
         state(id).volume = v.coerceIn(0f, 1f)
         native.setVolume(id.ordinal, state(id).volume)
@@ -206,6 +228,25 @@ class DjController(
         state.eqMidDb = midDb
         state.eqHighDb = highDb
         native.setEq(id.ordinal, lowDb, midDb, highDb)
+    }
+
+    /** Set the loop-in point at the playhead; the loop arms on [loopOut]. */
+    fun loopIn(id: DeckId) {
+        val state = state(id)
+        if (!state.isPrepared) return
+        setLoop(id, state.positionMs, state.loopEndMs, on = false)
+    }
+
+    /** Close and arm the loop at the playhead (needs a valid in point before it). */
+    fun loopOut(id: DeckId) {
+        val state = state(id)
+        if (!state.isPrepared || state.positionMs <= state.loopStartMs) return
+        setLoop(id, state.loopStartMs, state.positionMs, on = true)
+    }
+
+    fun loopExit(id: DeckId) {
+        val state = state(id)
+        setLoop(id, state.loopStartMs, state.loopEndMs, on = false)
     }
 
     fun setLoop(id: DeckId, startMs: Int, endMs: Int, on: Boolean) {
@@ -278,8 +319,17 @@ class DjController(
             state.positionMs = framesToMs(state, native.positionFrames(id.ordinal))
             // The engine stops itself at end-of-track; mirror that here.
             if (state.isPlaying && !native.isPlaying(id.ordinal)) state.isPlaying = false
+            // Meter ballistics: hold new peaks, decay ~8%/frame otherwise.
+            state.peakLevel =
+                maxOf(native.deckPeak(id.ordinal), state.peakLevel * 0.92f).coerceIn(0f, 1f)
         }
+        masterPeakLevel =
+            maxOf(native.masterPeak(), masterPeakLevel * 0.92f).coerceIn(0f, 1f)
     }
+
+    /** Master output level 0..1 with display decay; fed by [refreshPositions]. */
+    var masterPeakLevel: Float by mutableFloatStateOf(0f)
+        private set
 
     fun deckPeak(id: DeckId): Float = native.deckPeak(id.ordinal)
     fun masterPeak(): Float = native.masterPeak()
@@ -317,7 +367,7 @@ class DjController(
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
-        appContext.contentResolver.query(
+        appContext?.contentResolver?.query(
             uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
         )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()

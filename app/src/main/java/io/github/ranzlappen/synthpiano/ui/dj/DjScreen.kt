@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -97,16 +98,9 @@ fun DjScreen(
         modifier = modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Deck(
-            state = dj.deckA,
-            onPlayPause = { dj.playPause(DeckId.A) },
-            onCue = { dj.cue(DeckId.A) },
-            onJogStart = { dj.jogStart(DeckId.A) },
-            onJog = { delta, dt -> dj.jog(DeckId.A, delta, dt) },
-            onJogEnd = { dj.jogEnd(DeckId.A) },
-            onSeek = { dj.seekMs(DeckId.A, it) },
-            onPitch = { dj.setPitchPercent(DeckId.A, it) },
-            onVolume = { dj.setVolume(DeckId.A, it) },
+        DeckSide(
+            dj = dj,
+            id = DeckId.A,
             onLoad = { pendingDeck = DeckId.A; openLauncher.launch(arrayOf("audio/*")) },
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
@@ -116,20 +110,14 @@ fun DjScreen(
             onCrossfader = { dj.crossfader = it },
             master = dj.master,
             onMaster = { dj.master = it },
+            masterPeak = dj.masterPeakLevel,
             onOpenLibrary = { sheetOpen = true },
             modifier = Modifier.width(200.dp).fillMaxHeight(),
         )
 
-        Deck(
-            state = dj.deckB,
-            onPlayPause = { dj.playPause(DeckId.B) },
-            onCue = { dj.cue(DeckId.B) },
-            onJogStart = { dj.jogStart(DeckId.B) },
-            onJog = { delta, dt -> dj.jog(DeckId.B, delta, dt) },
-            onJogEnd = { dj.jogEnd(DeckId.B) },
-            onSeek = { dj.seekMs(DeckId.B, it) },
-            onPitch = { dj.setPitchPercent(DeckId.B, it) },
-            onVolume = { dj.setVolume(DeckId.B, it) },
+        DeckSide(
+            dj = dj,
+            id = DeckId.B,
             onLoad = { pendingDeck = DeckId.B; openLauncher.launch(arrayOf("audio/*")) },
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
@@ -154,12 +142,41 @@ fun DjScreen(
     }
 }
 
+/** One deck wired to the controller — keeps the two call sites identical. */
+@Composable
+private fun DeckSide(
+    dj: DjController,
+    id: DeckId,
+    onLoad: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Deck(
+        state = dj.state(id),
+        onPlayPause = { dj.playPause(id) },
+        onCue = { dj.cue(id) },
+        onJogStart = { dj.jogStart(id) },
+        onJog = { delta, dt -> dj.jog(id, delta, dt) },
+        onJogEnd = { dj.jogEnd(id) },
+        onSeek = { dj.seekMs(id, it) },
+        onPitch = { dj.setPitchPercent(id, it) },
+        onVolume = { dj.setVolume(id, it) },
+        onEq = { low, mid, high -> dj.setEq(id, low, mid, high) },
+        onLoopIn = { dj.loopIn(id) },
+        onLoopOut = { dj.loopOut(id) },
+        onLoopExit = { dj.loopExit(id) },
+        onCyclePitchRange = { dj.cyclePitchRange(id) },
+        onLoad = onLoad,
+        modifier = modifier,
+    )
+}
+
 @Composable
 private fun DjCenterColumn(
     crossfader: Float,
     onCrossfader: (Float) -> Unit,
     master: Float,
     onMaster: (Float) -> Unit,
+    masterPeak: Float,
     onOpenLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -184,6 +201,12 @@ private fun DjCenterColumn(
                 onChange = onMaster,
                 valueFormatter = { "${(it * 100).toInt()}%" },
                 labelWidth = 56.dp,
+            )
+
+            VuBar(
+                level = masterPeak,
+                vertical = false,
+                modifier = Modifier.fillMaxWidth().height(8.dp),
             )
 
             Crossfader(value = crossfader, onValueChange = onCrossfader)

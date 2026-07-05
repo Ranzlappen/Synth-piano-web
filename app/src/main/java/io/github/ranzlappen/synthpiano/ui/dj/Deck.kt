@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,8 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,10 +38,12 @@ import io.github.ranzlappen.synthpiano.audio.dj.DjDeckUiState
 import io.github.ranzlappen.synthpiano.ui.components.GlassCard
 
 /**
- * One turntable deck: track info, jog wheel, pitch + volume faders, transport
- * (play/pause + cue), and a draggable progress/seek bar. Stateless — all state
- * lives in [state] (a [DjDeckUiState]) and mutations route through the
- * callbacks, which [DjScreen] wires to the app-scoped [DjController].
+ * One turntable deck: track info, waveform overview (tap/drag to seek),
+ * jog wheel flanked by the pitch fader and volume fader + VU, 3-band EQ,
+ * loop row, and transport (CUE + play/pause + VINYL/pitch-range chips).
+ * Stateless — all state lives in [state] (a [DjDeckUiState]) and mutations
+ * route through the callbacks, which [DjScreen] wires to the app-scoped
+ * [io.github.ranzlappen.synthpiano.audio.dj.DjController].
  */
 @Composable
 fun Deck(
@@ -55,13 +56,18 @@ fun Deck(
     onSeek: (ms: Int) -> Unit,
     onPitch: (Float) -> Unit,
     onVolume: (Float) -> Unit,
+    onEq: (lowDb: Float, midDb: Float, highDb: Float) -> Unit,
+    onLoopIn: () -> Unit,
+    onLoopOut: () -> Unit,
+    onLoopExit: () -> Unit,
+    onCyclePitchRange: () -> Unit,
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     GlassCard(modifier = modifier) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -87,6 +93,35 @@ fun Deck(
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            WaveformStrip(
+                waveform = state.waveform,
+                waveformBuckets = state.waveformBuckets,
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+                cueMs = state.cueMs,
+                loopStartMs = state.loopStartMs,
+                loopEndMs = state.loopEndMs,
+                loopOn = state.loopOn,
+                enabled = state.isPrepared,
+                onSeek = onSeek,
+                modifier = Modifier.fillMaxWidth().height(40.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    formatTime(state.positionMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "-" + formatTime((state.durationMs - state.positionMs).coerceAtLeast(0)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -119,34 +154,22 @@ fun Deck(
                         modifier = Modifier.weight(1f).padding(2.dp),
                     )
 
-                    val duration = state.durationMs.coerceAtLeast(0)
-                    Slider(
-                        value = state.positionMs.toFloat().coerceIn(0f, duration.toFloat()),
-                        onValueChange = { onSeek(it.toInt()) },
-                        valueRange = 0f..(duration.takeIf { it > 0 }?.toFloat() ?: 1f),
-                        enabled = state.isPrepared && duration > 0,
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.18f),
-                        ),
+                    EqKnobs(
+                        lowDb = state.eqLowDb,
+                        midDb = state.eqMidDb,
+                        highDb = state.eqHighDb,
+                        onEq = onEq,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(
+
+                    LoopControls(
+                        loopOn = state.loopOn,
+                        enabled = state.isPrepared,
+                        onLoopIn = onLoopIn,
+                        onLoopOut = onLoopOut,
+                        onLoopExit = onLoopExit,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            formatTime(state.positionMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "-" + formatTime((duration - state.positionMs).coerceAtLeast(0)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    )
 
                     // Transport: CUE + play/pause share the row via weight so
                     // they always fit the (narrow) deck column without clipping.
@@ -185,17 +208,52 @@ fun Deck(
                                 ),
                             )
                         }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            // Mode badge: this deck is a vinyl-style transport
+                            // (pitch fader changes speed AND pitch; no keylock).
+                            Text(
+                                stringResource(R.string.dj_vinyl),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable(onClick = onCyclePitchRange)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    "±${state.pitchRange.percent.toInt()}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
 
-                VerticalFader(
-                    value = state.volume,
-                    valueRange = 0f..1f,
-                    onValueChange = onVolume,
-                    label = stringResource(R.string.dj_volume),
-                    valueText = "${(state.volume * 100).toInt()}%",
+                Column(
                     modifier = Modifier.fillMaxHeight(),
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    VerticalFader(
+                        value = state.volume,
+                        valueRange = 0f..1f,
+                        onValueChange = onVolume,
+                        label = stringResource(R.string.dj_volume),
+                        valueText = "${(state.volume * 100).toInt()}%",
+                        modifier = Modifier.weight(1f),
+                    )
+                    VuBar(
+                        level = state.peakLevel,
+                        modifier = Modifier.width(8.dp).height(48.dp),
+                    )
+                }
             }
         }
     }
