@@ -120,9 +120,17 @@ class MainActivity : AppCompatActivity() {
         synth.allNotesOff()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // DJ decks pause when the app is backgrounded; djOrNull() avoids
+        // spinning up the engine just to pause nothing.
+        SynthApp.get().djOrNull()?.pauseAll()
+    }
+
     override fun onDestroy() {
         midi.detach()
         synth.stop()
+        if (isFinishing) SynthApp.get().djOrNull()?.shutdown()
         super.onDestroy()
     }
 

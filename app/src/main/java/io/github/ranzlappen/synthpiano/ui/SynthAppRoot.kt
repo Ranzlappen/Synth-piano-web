@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ranzlappen.synthpiano.R
+import io.github.ranzlappen.synthpiano.SynthApp
 import io.github.ranzlappen.synthpiano.audio.RecordingSession
 import io.github.ranzlappen.synthpiano.data.midi.SmfRecorder
 import io.github.ranzlappen.synthpiano.audio.SynthController
@@ -163,13 +164,14 @@ fun SynthAppRoot(
                         Tab.Perform -> PerformTab(
                             synth = synth,
                             prefs = prefs,
+                            presets = presets,
                             keyboardScrollStates = keyboardScrollStates,
                             modifierScrollStates = modifierScrollStates,
                             keyboardZoomStates = keyboardZoomStates,
                         )
                         Tab.Sound -> SoundTab(synth = synth, prefs = prefs, presets = presets)
                         Tab.Compose -> ComposerTab(synth = synth, prefs = prefs, scoreState = scoreState)
-                        Tab.Dj -> DjScreen(prefs = prefs)
+                        Tab.Dj -> DjScreen(dj = SynthApp.get().dj, prefs = prefs)
                         Tab.Setup -> SetupTab(
                             synth = synth,
                             prefs = prefs,

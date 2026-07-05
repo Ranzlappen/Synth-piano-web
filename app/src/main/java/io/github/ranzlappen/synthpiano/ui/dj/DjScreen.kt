@@ -15,11 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,20 +25,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ranzlappen.synthpiano.R
+import io.github.ranzlappen.synthpiano.audio.dj.DeckId
+import io.github.ranzlappen.synthpiano.audio.dj.DjController
 import io.github.ranzlappen.synthpiano.data.PreferencesRepository
 import io.github.ranzlappen.synthpiano.ui.components.GlassCard
 import io.github.ranzlappen.synthpiano.ui.components.InfoSlider
 import io.github.ranzlappen.synthpiano.ui.score.tryTakePersistablePermission
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -50,22 +47,23 @@ private val recentJsonFormat = Json { ignoreUnknownKeys = true; isLenient = true
 private val recentSerializer = ListSerializer(DjTrack.serializer())
 
 /**
- * The DJ tab: a two-deck turntable set backed by [DjEngine] (two Android
- * [android.media.MediaPlayer] instances — fully separate from the Oboe/C++
- * synth). Deck A (left) and Deck B (right) flank a center column with the
- * crossfader, master volume, and library browser. Both decks pause when the
- * app is backgrounded and the players are released when the tab leaves the
- * composition.
+ * The DJ tab: a two-deck turntable set backed by the app-scoped
+ * [DjController] and its native Oboe engine (`dj_engine.cpp`) — fully
+ * separate from the synth engine. Because the controller lives on
+ * [io.github.ranzlappen.synthpiano.SynthApp], playback keeps running when
+ * the user switches tabs or the device rotates; this screen only renders
+ * state and forwards gestures. Decks pause on app background via
+ * MainActivity's lifecycle hook, not here.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DjScreen(
+    dj: DjController,
     prefs: PreferencesRepository,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val engine = remember { DjEngine(ctx.applicationContext) }
 
     val recentJson by prefs.djRecentJson.collectAsState(initial = null)
     val recent = remember(recentJson) { decodeRecent(recentJson) }
@@ -79,31 +77,19 @@ fun DjScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         // Persist read access so the URI survives in recent history.
         tryTakePersistablePermission(ctx, uri)
-        loadInto(engine, pendingDeck, uri, title = null)
-        val st = if (pendingDeck == DeckId.A) engine.deckA else engine.deckB
+        dj.load(pendingDeck, uri)
+        val st = dj.state(pendingDeck)
         scope.launch {
             persistRecent(prefs, recent, DjTrack(uri.toString(), st.title ?: "Track", st.durationMs))
         }
     }
 
-    // Drive playhead updates while the tab is visible.
+    // Mirror native playhead state at display rate while the tab is
+    // visible — two atomic JNI reads per deck per frame.
     LaunchedEffect(Unit) {
         while (true) {
-            engine.poll()
-            delay(50)
-        }
-    }
-
-    // Pause on background; release players when the tab leaves composition.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) engine.pauseAll()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            engine.release()
+            withFrameNanos { }
+            dj.refreshPositions()
         }
     }
 
@@ -112,34 +98,38 @@ fun DjScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Deck(
-            state = engine.deckA,
-            onPlayPause = { engine.playPause(DeckId.A) },
-            onCue = { engine.cue(DeckId.A) },
-            onScratch = { engine.nudge(DeckId.A, it) },
-            onSeek = { engine.seekTo(DeckId.A, it) },
-            onPitch = { engine.setPitchPercent(DeckId.A, it) },
-            onVolume = { engine.setVolume(DeckId.A, it) },
+            state = dj.deckA,
+            onPlayPause = { dj.playPause(DeckId.A) },
+            onCue = { dj.cue(DeckId.A) },
+            onJogStart = { dj.jogStart(DeckId.A) },
+            onJog = { delta, dt -> dj.jog(DeckId.A, delta, dt) },
+            onJogEnd = { dj.jogEnd(DeckId.A) },
+            onSeek = { dj.seekMs(DeckId.A, it) },
+            onPitch = { dj.setPitchPercent(DeckId.A, it) },
+            onVolume = { dj.setVolume(DeckId.A, it) },
             onLoad = { pendingDeck = DeckId.A; openLauncher.launch(arrayOf("audio/*")) },
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
 
         DjCenterColumn(
-            crossfader = engine.crossfader,
-            onCrossfader = { engine.crossfader = it },
-            master = engine.master,
-            onMaster = { engine.master = it },
+            crossfader = dj.crossfader,
+            onCrossfader = { dj.crossfader = it },
+            master = dj.master,
+            onMaster = { dj.master = it },
             onOpenLibrary = { sheetOpen = true },
             modifier = Modifier.width(200.dp).fillMaxHeight(),
         )
 
         Deck(
-            state = engine.deckB,
-            onPlayPause = { engine.playPause(DeckId.B) },
-            onCue = { engine.cue(DeckId.B) },
-            onScratch = { engine.nudge(DeckId.B, it) },
-            onSeek = { engine.seekTo(DeckId.B, it) },
-            onPitch = { engine.setPitchPercent(DeckId.B, it) },
-            onVolume = { engine.setVolume(DeckId.B, it) },
+            state = dj.deckB,
+            onPlayPause = { dj.playPause(DeckId.B) },
+            onCue = { dj.cue(DeckId.B) },
+            onJogStart = { dj.jogStart(DeckId.B) },
+            onJog = { delta, dt -> dj.jog(DeckId.B, delta, dt) },
+            onJogEnd = { dj.jogEnd(DeckId.B) },
+            onSeek = { dj.seekMs(DeckId.B, it) },
+            onPitch = { dj.setPitchPercent(DeckId.B, it) },
+            onVolume = { dj.setVolume(DeckId.B, it) },
             onLoad = { pendingDeck = DeckId.B; openLauncher.launch(arrayOf("audio/*")) },
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
@@ -156,7 +146,7 @@ fun DjScreen(
                 },
                 onSelect = { track, deck ->
                     sheetOpen = false
-                    loadInto(engine, deck, Uri.parse(track.uri), track.title)
+                    dj.load(deck, Uri.parse(track.uri), track.title)
                     scope.launch { persistRecent(prefs, recent, track) }
                 },
             )
@@ -199,11 +189,6 @@ private fun DjCenterColumn(
             Crossfader(value = crossfader, onValueChange = onCrossfader)
         }
     }
-}
-
-/** Load [uri] into [deck], setting [title] when known. */
-private fun loadInto(engine: DjEngine, deck: DeckId, uri: Uri, title: String?) {
-    engine.load(deck, uri, title)
 }
 
 private fun decodeRecent(raw: String?): List<DjTrack> {

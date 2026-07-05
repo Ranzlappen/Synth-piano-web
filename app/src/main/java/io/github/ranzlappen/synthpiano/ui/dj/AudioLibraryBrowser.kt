@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.github.ranzlappen.synthpiano.R
+import io.github.ranzlappen.synthpiano.audio.dj.DeckId
 import io.github.ranzlappen.synthpiano.ui.components.GlassCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

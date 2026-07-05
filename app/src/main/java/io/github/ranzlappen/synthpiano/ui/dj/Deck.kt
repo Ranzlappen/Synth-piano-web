@@ -21,6 +21,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -34,20 +35,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.ranzlappen.synthpiano.R
+import io.github.ranzlappen.synthpiano.audio.dj.DjDeckUiState
 import io.github.ranzlappen.synthpiano.ui.components.GlassCard
 
 /**
  * One turntable deck: track info, jog wheel, pitch + volume faders, transport
  * (play/pause + cue), and a draggable progress/seek bar. Stateless — all state
- * lives in [state] (a [DeckState]) and mutations route through the callbacks,
- * which [DjScreen] wires to [DjEngine].
+ * lives in [state] (a [DjDeckUiState]) and mutations route through the
+ * callbacks, which [DjScreen] wires to the app-scoped [DjController].
  */
 @Composable
 fun Deck(
-    state: DeckState,
+    state: DjDeckUiState,
     onPlayPause: () -> Unit,
     onCue: () -> Unit,
-    onScratch: (deltaMs: Int) -> Unit,
+    onJogStart: () -> Unit,
+    onJog: (deltaRadians: Float, dtSeconds: Float) -> Unit,
+    onJogEnd: () -> Unit,
     onSeek: (ms: Int) -> Unit,
     onPitch: (Float) -> Unit,
     onVolume: (Float) -> Unit,
@@ -65,7 +69,8 @@ fun Deck(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TrackInfoBar(
-                    title = state.title,
+                    title = state.error?.let { stringResource(R.string.dj_load_failed, it) }
+                        ?: state.title,
                     durationMs = state.durationMs,
                     modifier = Modifier.weight(1f),
                 )
@@ -78,13 +83,20 @@ fun Deck(
                 }
             }
 
+            state.loadProgress?.let { progress ->
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 VerticalFader(
                     value = state.pitchPercent,
-                    valueRange = -DjEngine.PITCH_RANGE..DjEngine.PITCH_RANGE,
+                    valueRange = -state.pitchRange.percent..state.pitchRange.percent,
                     onValueChange = onPitch,
                     label = stringResource(R.string.dj_pitch),
                     valueText = formatPitch(state.pitchPercent),
@@ -101,7 +113,9 @@ fun Deck(
                     JogWheel(
                         positionMs = state.positionMs,
                         isPlaying = state.isPlaying,
-                        onScratch = onScratch,
+                        onJogStart = onJogStart,
+                        onJog = onJog,
+                        onJogEnd = onJogEnd,
                         modifier = Modifier.weight(1f).padding(2.dp),
                     )
 

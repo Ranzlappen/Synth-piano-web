@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -20,21 +21,24 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Milliseconds of seek per full revolution of the platter (vinyl-like feel). */
+/** Milliseconds of track per platter revolution (33⅓ rpm vinyl feel). */
 private const val MS_PER_REVOLUTION = 1800f
 
 /**
- * Large circular jog wheel. Dragging around the platter scratches/seeks the
- * deck in real time (angular delta → milliseconds), mirroring the
- * Canvas + `pointerInput` drag pattern used by `EnvelopeEditor` /
- * `PianoKeyboard`. The platter marker rotates with [positionMs] so the wheel
- * visibly spins while a track plays.
+ * Large circular jog wheel. The platter reports raw angular motion —
+ * radians since the previous event plus the elapsed time — and the
+ * [io.github.ranzlappen.synthpiano.audio.dj.DjController] decides what it
+ * means: a momentary rate nudge while the deck plays, a true scratch
+ * (playhead chasing the platter) while paused. The marker rotates with
+ * [positionMs] so the wheel visibly spins during playback.
  */
 @Composable
 fun JogWheel(
     positionMs: Int,
     isPlaying: Boolean,
-    onScratch: (deltaMs: Int) -> Unit,
+    onJogStart: () -> Unit,
+    onJog: (deltaRadians: Float, dtSeconds: Float) -> Unit,
+    onJogEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val rim = MaterialTheme.colorScheme.primary
@@ -42,8 +46,11 @@ fun JogWheel(
     val marker = MaterialTheme.colorScheme.onSurface
     val glow = MaterialTheme.colorScheme.primary.copy(alpha = if (isPlaying) 0.55f else 0.18f)
 
-    val onScratchRef = rememberUpdatedState(onScratch)
+    val onJogStartRef = rememberUpdatedState(onJogStart)
+    val onJogRef = rememberUpdatedState(onJog)
+    val onJogEndRef = rememberUpdatedState(onJogEnd)
     var lastAngle by remember { mutableFloatStateOf(0f) }
+    var lastTimeMs by remember { mutableLongStateOf(0L) }
 
     val piF = PI.toFloat()
     val twoPi = (2 * PI).toFloat()
@@ -55,7 +62,11 @@ fun JogWheel(
                 detectDragGestures(
                     onDragStart = { offset ->
                         lastAngle = angleOf(offset, size.width.toFloat(), size.height.toFloat())
+                        lastTimeMs = 0L
+                        onJogStartRef.value()
                     },
+                    onDragEnd = { onJogEndRef.value() },
+                    onDragCancel = { onJogEndRef.value() },
                     onDrag = { change, _ ->
                         change.consume()
                         val a = angleOf(change.position, size.width.toFloat(), size.height.toFloat())
@@ -63,8 +74,10 @@ fun JogWheel(
                         if (d > piF) d -= twoPi
                         if (d < -piF) d += twoPi
                         lastAngle = a
-                        val deltaMs = (d / twoPi * MS_PER_REVOLUTION).toInt()
-                        if (deltaMs != 0) onScratchRef.value(deltaMs)
+                        val t = change.uptimeMillis
+                        val dt = if (lastTimeMs == 0L) 0.016f else (t - lastTimeMs) / 1000f
+                        lastTimeMs = t
+                        if (d != 0f) onJogRef.value(d, dt)
                     },
                 )
             },

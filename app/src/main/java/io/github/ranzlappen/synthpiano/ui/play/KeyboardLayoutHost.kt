@@ -5,8 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +47,15 @@ import io.github.ranzlappen.synthpiano.data.ModifierPanel
  * [pianoScrollFor] returns the horizontal [ScrollState] for a given
  * keyboard panel id; the caller persists each panel's scroll position
  * independently via DataStore.
+ *
+ * Each keyboard panel is stacked as a thin [KeyboardNavigator] minimap
+ * over the [PianoKeyboard] itself; the minimap pans via the shared
+ * scroll state and pinch-zooms via [onZoomChange] (same zoom state the
+ * +/- overlay buttons drive).
+ *
+ * @param onNoteOn touch note-on with position-derived velocity in 0..1.
+ * @param onZoomChange (panelId, newZoom) from the navigator's pinch
+ * gesture; the caller clamps, stores, and persists it.
  */
 @Composable
 fun KeyboardLayoutHost(
@@ -52,7 +64,8 @@ fun KeyboardLayoutHost(
     zoomFor: (String) -> Float,
     onZoomIn: (String) -> Unit,
     onZoomOut: (String) -> Unit,
-    onNoteOn: (Int) -> Unit,
+    onZoomChange: (String, Float) -> Unit,
+    onNoteOn: (midi: Int, velocity: Float) -> Unit,
     onNoteOff: (Int) -> Unit,
     modifierContent: @Composable (ModifierPanel) -> Unit,
     pianoScrollFor: (String) -> ScrollState,
@@ -74,25 +87,38 @@ fun KeyboardLayoutHost(
                 containerW = cw,
                 containerH = ch,
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    PianoKeyboard(
-                        modifier = Modifier.fillMaxSize(),
-                        scrollState = pianoScrollFor(p.id),
-                        heldBySource = heldBySource,
+                val panelScroll = pianoScrollFor(p.id)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    KeyboardNavigator(
+                        scrollState = panelScroll,
                         zoom = panelZoom,
-                        onNoteOn = onNoteOn,
-                        onNoteOff = onNoteOff,
+                        onZoomChange = { z -> onZoomChange(p.id, z) },
                         firstMidi = p.firstMidi,
                         whiteKeyCount = p.whiteKeyCount,
-                    )
-                    PerKeyboardZoomOverlay(
-                        zoom = panelZoom,
-                        onZoomIn = { onZoomIn(p.id) },
-                        onZoomOut = { onZoomOut(p.id) },
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp),
+                            .fillMaxWidth()
+                            .height(24.dp),
                     )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        PianoKeyboard(
+                            modifier = Modifier.fillMaxSize(),
+                            scrollState = panelScroll,
+                            heldBySource = heldBySource,
+                            zoom = panelZoom,
+                            onNoteOn = onNoteOn,
+                            onNoteOff = onNoteOff,
+                            firstMidi = p.firstMidi,
+                            whiteKeyCount = p.whiteKeyCount,
+                        )
+                        PerKeyboardZoomOverlay(
+                            zoom = panelZoom,
+                            onZoomIn = { onZoomIn(p.id) },
+                            onZoomOut = { onZoomOut(p.id) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp),
+                        )
+                    }
                 }
             }
         }
