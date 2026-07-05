@@ -276,4 +276,41 @@
     <!-- Envelope editor info popup -->
     <string name="info_envelope_editor_title">Éditeur d\'enveloppe</string>
     <string name="info_envelope_editor_body">Faites glisser un point horizontalement (temps) ou verticalement (niveau). Touchez une portion vide de la ligne pour insérer un point. Appuyez longuement sur un point pour le supprimer. Le cercle en pointillés marque le point de sustain — son niveau est tenu tant qu\'une touche est enfoncée.</string>
+
+    <!-- FX bus + Perform quick controls + DJ deck features -->
+    <string name="dj_load_failed">Impossible de charger le morceau : %1$s</string>
+    <string name="dj_eq_low">LOW</string>
+    <string name="dj_eq_mid">MID</string>
+    <string name="dj_eq_high">HI</string>
+    <string name="dj_loop_in">IN</string>
+    <string name="dj_loop_out">LOOP</string>
+    <string name="dj_loop_exit">QUITTER</string>
+    <string name="dj_vinyl">VINYLE</string>
+    <string name="sound_fx_title">Effets</string>
+    <string name="sound_fx_spread">Largeur stéréo</string>
+    <string name="sound_fx_chorus">Chorus</string>
+    <string name="sound_fx_rate">Vitesse</string>
+    <string name="sound_fx_depth">Profondeur</string>
+    <string name="sound_fx_wet">Mixage</string>
+    <string name="sound_fx_delay">Delay</string>
+    <string name="sound_fx_time">Temps</string>
+    <string name="sound_fx_feedback">Réinjection</string>
+    <string name="sound_fx_ping_pong">Ping-pong</string>
+    <string name="sound_fx_reverb">Réverbération</string>
+    <string name="sound_fx_size">Taille</string>
+    <string name="sound_fx_damp">Amortissement</string>
+    <string name="info_fx_spread_title">Largeur stéréo</string>
+    <string name="info_fx_spread_body">Place chaque note sur la scène stéréo selon sa hauteur : les graves glissent à gauche, les aigus à droite. À 0&#160;%, le mixage reste mono. Prend effet à partir de la note suivante.</string>
+    <string name="info_fx_chorus_title">Chorus</string>
+    <string name="info_fx_chorus_body">Double le son avec une copie qui ondule lentement sur chaque canal, pour plus de largeur et de scintillement. Vitesse règle l\'ondulation, Profondeur son intensité, Mixage la quantité ajoutée.</string>
+    <string name="info_fx_delay_title">Delay</string>
+    <string name="info_fx_delay_body">Répète le son en écho après le temps choisi. La réinjection contrôle le nombre de répétitions ; le ping-pong fait rebondir chaque écho entre gauche et droite.</string>
+    <string name="info_fx_reverb_title">Réverbération</string>
+    <string name="info_fx_reverb_body">Ajoute une ambiance de salle autour du son. Taille définit la grandeur perçue de l\'espace, Amortissement la vitesse d\'extinction des aigus dans la traîne, Mixage le niveau de l\'effet.</string>
+    <string name="perform_quick_preset">Préréglage</string>
+    <string name="perform_quick_octave_down">Octave moins</string>
+    <string name="perform_quick_octave_up">Octave plus</string>
+    <string name="perform_quick_cutoff">Coupure</string>
+    <string name="perform_quick_expand">Déplier les commandes rapides</string>
+    <string name="perform_quick_collapse">Replier les commandes rapides</string>
 </resources>
