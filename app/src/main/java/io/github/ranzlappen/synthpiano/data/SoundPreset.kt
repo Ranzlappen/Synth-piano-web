@@ -1,9 +1,13 @@
 package io.github.ranzlappen.synthpiano.data
 
 import io.github.ranzlappen.synthpiano.audio.Adsr
+import io.github.ranzlappen.synthpiano.audio.ChorusSettings
+import io.github.ranzlappen.synthpiano.audio.DelaySettings
 import io.github.ranzlappen.synthpiano.audio.EnvelopeShape
 import io.github.ranzlappen.synthpiano.audio.EnvelopeVertex
 import io.github.ranzlappen.synthpiano.audio.FilterSettings
+import io.github.ranzlappen.synthpiano.audio.FxSettings
+import io.github.ranzlappen.synthpiano.audio.ReverbSettings
 import io.github.ranzlappen.synthpiano.audio.VoiceShaping
 import io.github.ranzlappen.synthpiano.audio.Waveform
 import kotlinx.serialization.Serializable
@@ -27,6 +31,22 @@ data class SoundPreset(
     val polyCompensation: Float = 1f,
     val drive: Float = 0f,
     val builtin: Boolean = false,
+    // Master FX bus + limiter shaping. Defaults are a bit-exact bypass, and
+    // Json.ignoreUnknownKeys + these defaults make pre-FX preset JSON load
+    // unchanged (locked in by SoundPresetCompatTest).
+    val stereoSpread: Float = 0f,
+    val chorusRate: Float = 0.8f,
+    val chorusDepth: Float = 0.35f,
+    val chorusWet: Float = 0f,
+    val delayTime: Float = 0.3f,
+    val delayFeedback: Float = 0.35f,
+    val delayWet: Float = 0f,
+    val delayPingPong: Boolean = true,
+    val reverbSize: Float = 0.5f,
+    val reverbDamp: Float = 0.5f,
+    val reverbWet: Float = 0f,
+    val headroom: Float = 1f,
+    val maxPolyphony: Int = 16,
     /**
      * Multi-segment envelope shape captured by the interactive editor.
      * When null the preset is purely ADSR and falls back to the
@@ -61,6 +81,16 @@ data class SoundPreset(
         glideSec = glideSec,
     )
 
+    fun fx(): FxSettings = FxSettings(
+        stereoSpread = stereoSpread,
+        chorus = ChorusSettings(rateHz = chorusRate, depth = chorusDepth, wet = chorusWet),
+        delay = DelaySettings(
+            timeSec = delayTime, feedback = delayFeedback,
+            wet = delayWet, pingPong = delayPingPong,
+        ),
+        reverb = ReverbSettings(size = reverbSize, damp = reverbDamp, wet = reverbWet),
+    )
+
     companion object {
         val json: Json = Json {
             ignoreUnknownKeys = true
@@ -81,6 +111,7 @@ object BuiltInPresets {
             cutoffHz = 2400f, resonance = 0.35f,
             velocitySensitivity = 0.9f, glideSec = 0f,
             masterAmp = 0.65f, builtin = true,
+            delayWet = 0.20f, delayTime = 0.375f, delayFeedback = 0.35f,
         ),
         SoundPreset(
             name = "Pad",
@@ -90,6 +121,8 @@ object BuiltInPresets {
             cutoffHz = 1600f, resonance = 0.2f,
             velocitySensitivity = 0.5f, glideSec = 0f,
             masterAmp = 0.55f, builtin = true,
+            stereoSpread = 0.6f, reverbWet = 0.30f, reverbSize = 0.7f,
+            chorusWet = 0.25f, chorusRate = 0.4f, chorusDepth = 0.5f,
         ),
         SoundPreset(
             name = "Lead",
@@ -99,6 +132,7 @@ object BuiltInPresets {
             cutoffHz = 5200f, resonance = 0.55f,
             velocitySensitivity = 0.8f, glideSec = 0.04f,
             masterAmp = 0.55f, builtin = true,
+            delayWet = 0.15f, delayTime = 0.28f, delayFeedback = 0.3f,
         ),
         SoundPreset(
             name = "Bell",
@@ -108,6 +142,7 @@ object BuiltInPresets {
             cutoffHz = 9000f, resonance = 0.1f,
             velocitySensitivity = 0.95f, glideSec = 0f,
             masterAmp = 0.6f, builtin = true,
+            stereoSpread = 0.4f, reverbWet = 0.35f, reverbSize = 0.6f,
         ),
         SoundPreset(
             name = "Bass",
@@ -162,6 +197,8 @@ object BuiltInPresets {
             cutoffHz = 3500f, resonance = 0.15f,
             velocitySensitivity = 0.6f, glideSec = 0f,
             masterAmp = 0.55f, builtin = true,
+            stereoSpread = 0.7f, chorusWet = 0.35f, chorusRate = 0.6f, chorusDepth = 0.45f,
+            reverbWet = 0.22f, reverbSize = 0.6f,
         ),
         SoundPreset(
             name = "Brass",
@@ -180,6 +217,7 @@ object BuiltInPresets {
             cutoffHz = 7000f, resonance = 0.05f,
             velocitySensitivity = 0.95f, glideSec = 0f,
             masterAmp = 0.65f, builtin = true,
+            stereoSpread = 0.45f, reverbWet = 0.18f, reverbSize = 0.4f,
         ),
         SoundPreset(
             name = "Warm Pad",
@@ -189,6 +227,8 @@ object BuiltInPresets {
             cutoffHz = 1200f, resonance = 0.25f,
             velocitySensitivity = 0.4f, glideSec = 0f,
             masterAmp = 0.5f, builtin = true,
+            stereoSpread = 0.65f, chorusWet = 0.3f, chorusRate = 0.3f, chorusDepth = 0.55f,
+            reverbWet = 0.28f, reverbSize = 0.75f, reverbDamp = 0.6f,
         ),
         SoundPreset(
             name = "Choir",
@@ -198,6 +238,8 @@ object BuiltInPresets {
             cutoffHz = 2200f, resonance = 0.1f,
             velocitySensitivity = 0.5f, glideSec = 0f,
             masterAmp = 0.55f, builtin = true,
+            stereoSpread = 0.5f, chorusWet = 0.4f, chorusRate = 0.5f, chorusDepth = 0.4f,
+            reverbWet = 0.3f, reverbSize = 0.8f, reverbDamp = 0.4f,
         ),
         SoundPreset(
             name = "Sub Bass",
@@ -253,6 +295,8 @@ object BuiltInPresets {
             cutoffHz = 4800f, resonance = 0.05f,
             velocitySensitivity = 0.85f, glideSec = 0f,
             masterAmp = 0.6f, drive = 0.18f, builtin = true,
+            stereoSpread = 0.35f, chorusWet = 0.25f, chorusRate = 0.9f, chorusDepth = 0.3f,
+            reverbWet = 0.15f, reverbSize = 0.45f,
         ),
         SoundPreset(
             name = "Fuzz Pad",
@@ -280,6 +324,8 @@ object BuiltInPresets {
             cutoffHz = 2400f, resonance = 0.3f,
             velocitySensitivity = 0.35f, glideSec = 0f,
             masterAmp = 0.5f, drive = 0f, builtin = true,
+            stereoSpread = 0.8f, reverbWet = 0.45f, reverbSize = 0.9f, reverbDamp = 0.3f,
+            delayWet = 0.2f, delayTime = 0.6f, delayFeedback = 0.45f,
         ),
         SoundPreset(
             name = "Saw Pluck",

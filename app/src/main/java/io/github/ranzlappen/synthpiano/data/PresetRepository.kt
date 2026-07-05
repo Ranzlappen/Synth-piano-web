@@ -62,6 +62,7 @@ class PresetRepository(private val prefs: PreferencesRepository) {
         val f = synth.filter.value
         val v = synth.voiceShaping.value
         val shape = synth.envelopeShape.value
+        val fx = synth.fx.value
         return SoundPreset(
             name = name,
             waveform = synth.waveform.value,
@@ -72,6 +73,15 @@ class PresetRepository(private val prefs: PreferencesRepository) {
             masterAmp = synth.masterAmp.value,
             polyCompensation = synth.polyComp.value,
             drive = synth.drive.value,
+            stereoSpread = fx.stereoSpread,
+            chorusRate = fx.chorus.rateHz, chorusDepth = fx.chorus.depth,
+            chorusWet = fx.chorus.wet,
+            delayTime = fx.delay.timeSec, delayFeedback = fx.delay.feedback,
+            delayWet = fx.delay.wet, delayPingPong = fx.delay.pingPong,
+            reverbSize = fx.reverb.size, reverbDamp = fx.reverb.damp,
+            reverbWet = fx.reverb.wet,
+            headroom = synth.headroom.value,
+            maxPolyphony = synth.maxPolyphony.value,
             envelopeShape = if (shape.isCanonicalAdsr()) null else shape.vertices,
             envelopeSustainIndex = shape.sustainIndex,
             builtin = false,
@@ -94,12 +104,20 @@ class PresetRepository(private val prefs: PreferencesRepository) {
         synth.setMasterAmp(preset.masterAmp)
         synth.setPolyCompensation(preset.polyCompensation)
         synth.setDrive(preset.drive)
+        synth.setHeadroom(preset.headroom)
+        synth.setMaxPolyphony(preset.maxPolyphony)
+        synth.setFx(preset.fx())
         prefs.setLastPresetName(preset.name)
         prefs.setWaveform(preset.waveform)
         prefs.setAdsr(preset.adsr())
         prefs.setFilter(preset.filter())
         prefs.setVoiceShaping(preset.voiceShaping())
         prefs.setMasterAmp(preset.masterAmp)
+        prefs.setDrive(preset.drive)
+        prefs.setPolyComp(preset.polyCompensation)
+        prefs.setHeadroom(preset.headroom)
+        prefs.setMaxPolyphony(preset.maxPolyphony)
+        prefs.setFx(preset.fx())
     }
 
     /** On launch: re-apply the previously selected preset, if any. */
