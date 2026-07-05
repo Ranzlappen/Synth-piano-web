@@ -2,6 +2,7 @@
 
 #include "envelope.h"
 #include "filter.h"
+#include "fx.h"
 #include "oscillator.h"
 #include "voice.h"
 
@@ -90,6 +91,31 @@ public:
 
     void setGlideSec(float s) {
         glideSec_.store(s, std::memory_order_relaxed);
+    }
+
+    // Note-based stereo spread in [0, 1]; 0 = mono (default). Applied to
+    // voices at noteOn, so a change affects new notes only.
+    void setStereoSpread(float s) {
+        stereoSpread_.store(s, std::memory_order_relaxed);
+    }
+
+    void setChorus(float rateHz, float depth, float wet) {
+        fx_.chorusRateHz.store(rateHz, std::memory_order_relaxed);
+        fx_.chorusDepth.store(depth, std::memory_order_relaxed);
+        fx_.chorusWet.store(wet, std::memory_order_relaxed);
+    }
+
+    void setDelay(float timeSec, float feedback, float wet, bool pingPong) {
+        fx_.delayTimeSec.store(timeSec, std::memory_order_relaxed);
+        fx_.delayFeedback.store(feedback, std::memory_order_relaxed);
+        fx_.delayWet.store(wet, std::memory_order_relaxed);
+        fx_.delayPingPong.store(pingPong ? 1 : 0, std::memory_order_relaxed);
+    }
+
+    void setReverb(float size, float damp, float wet) {
+        fx_.reverbSize.store(size, std::memory_order_relaxed);
+        fx_.reverbDamp.store(damp, std::memory_order_relaxed);
+        fx_.reverbWet.store(wet, std::memory_order_relaxed);
     }
 
     void setDrive(float d) {
@@ -195,10 +221,20 @@ private:
     EnvelopeParams envelope_{};
     FilterParams filter_{};
     VoiceModParams mod_{};
+
+    // Master FX bus: voices → chorus → delay → reverb, processed every
+    // block so tails ring out after voices go idle. All wets default to 0
+    // (bit-exact passthrough). The engine lives on the heap, so the ~1.5 MB
+    // of delay/reverb lines are fine as plain members.
+    FxParams fx_{};
+    StereoChorus chorus_{};
+    PingPongDelay delay_{};
+    FreeverbReverb reverb_{};
     std::atomic<int32_t> waveform_{static_cast<int32_t>(Waveform::Sine)};
     std::atomic<float> masterAmp_{0.7f};
     std::atomic<float> velocitySensitivity_{1.0f};
     std::atomic<float> glideSec_{0.0f};
+    std::atomic<float> stereoSpread_{0.0f};
     std::atomic<float> polyComp_{1.0f};
     std::atomic<float> headroom_{1.0f};
     std::atomic<int32_t> maxActiveVoices_{kMaxVoices};

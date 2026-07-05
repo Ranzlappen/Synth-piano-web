@@ -95,6 +95,38 @@ class NativeSynth {
     fun setDrive(d: Float) =
         nativeSetDrive(handle, d.coerceIn(0f, 1f))
 
+    /** Note-based stereo spread, 0 (mono) … 1 (low notes left, high notes right). */
+    fun setStereoSpread(s: Float) =
+        nativeSetStereoSpread(handle, s.coerceIn(0f, 1f))
+
+    /** Master-bus chorus. Wet 0 bypasses. */
+    fun setChorus(rateHz: Float, depth: Float, wet: Float) =
+        nativeSetChorus(
+            handle,
+            rateHz.coerceIn(0.05f, 3f),
+            depth.coerceIn(0f, 1f),
+            wet.coerceIn(0f, 1f),
+        )
+
+    /** Master-bus stereo delay. Wet 0 bypasses; feedback capped below runaway. */
+    fun setDelay(timeSec: Float, feedback: Float, wet: Float, pingPong: Boolean) =
+        nativeSetDelay(
+            handle,
+            timeSec.coerceIn(0.05f, 1.0f),
+            feedback.coerceIn(0f, 0.9f),
+            wet.coerceIn(0f, 1f),
+            pingPong,
+        )
+
+    /** Master-bus Freeverb. Wet 0 bypasses. */
+    fun setReverb(size: Float, damp: Float, wet: Float) =
+        nativeSetReverb(
+            handle,
+            size.coerceIn(0f, 1f),
+            damp.coerceIn(0f, 1f),
+            wet.coerceIn(0f, 1f),
+        )
+
     fun setPolyCompensation(v: Float) =
         nativeSetPolyCompensation(handle, v.coerceIn(0f, 1f))
 
@@ -168,6 +200,12 @@ class NativeSynth {
     private external fun nativeSetVelocitySensitivity(handle: Long, v: Float)
     private external fun nativeSetGlideSec(handle: Long, s: Float)
     private external fun nativeSetDrive(handle: Long, d: Float)
+    private external fun nativeSetStereoSpread(handle: Long, s: Float)
+    private external fun nativeSetChorus(handle: Long, rateHz: Float, depth: Float, wet: Float)
+    private external fun nativeSetDelay(
+        handle: Long, timeSec: Float, feedback: Float, wet: Float, pingPong: Boolean
+    )
+    private external fun nativeSetReverb(handle: Long, size: Float, damp: Float, wet: Float)
     private external fun nativeSetPolyCompensation(handle: Long, v: Float)
     private external fun nativeSetHeadroom(handle: Long, v: Float)
     private external fun nativeSetMaxPolyphony(handle: Long, n: Int)

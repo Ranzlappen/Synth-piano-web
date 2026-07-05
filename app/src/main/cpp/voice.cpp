@@ -23,10 +23,18 @@ void Voice::prepare(float sampleRate) {
 }
 
 void Voice::noteOn(int32_t midiNote, float velocity, Waveform wf, const AdsrParams& adsr,
-                   float glideSec, float velocitySensitivity, float prevHz) {
+                   float glideSec, float velocitySensitivity, float prevHz, float stereoSpread) {
     midiNote_ = midiNote;
     velocity_ = velocity;
     velocitySensitivity_ = velocitySensitivity;
+
+    // Note-based constant-power pan: MIDI 64 dead-center, ±32 semitones to
+    // the edges at full spread. Stable per pitch (no per-voice randomness).
+    float panPos = stereoSpread * (static_cast<float>(midiNote) - 64.0f) / 32.0f;
+    panPos = std::clamp(panPos, -1.0f, 1.0f);
+    constexpr float kQuarterPi = 0.78539816339744830962f;
+    gainL_ = std::cos((panPos + 1.0f) * kQuarterPi);
+    gainR_ = std::sin((panPos + 1.0f) * kQuarterPi);
     sustained_ = false;  // retrigger clears any held-by-pedal state
     targetFreq_ = midiNoteToHz(midiNote);
     if (glideSec > 0.0001f && prevHz > 0.0f && prevHz != targetFreq_) {
@@ -56,7 +64,7 @@ void Voice::hardKill() {
     envelope_.hardKill();
 }
 
-void Voice::renderAdd(float* out, int32_t numFrames, const AdsrParams& adsr,
+void Voice::renderAdd(float* outL, float* outR, int32_t numFrames, const AdsrParams& adsr,
                       FilterParams& filter, VoiceModParams& mod) {
     if (!envelope_.isActive()) return;
 
@@ -107,7 +115,9 @@ void Voice::renderAdd(float* out, int32_t numFrames, const AdsrParams& adsr,
         float oscSample = osc_.tick();
         if (driveActive) oscSample = std::tanh(oscSample * driveAmount);
         const float filtered = filter_.tick(oscSample);
-        out[i] += filtered * env * gain;
+        const float s = filtered * env * gain;
+        outL[i] += s * gainL_;
+        outR[i] += s * gainR_;
     }
 }
 

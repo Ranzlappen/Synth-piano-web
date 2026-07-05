@@ -138,6 +138,33 @@ Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetGlideSec(JNIEnv*
 }
 
 JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetStereoSpread(JNIEnv*, jobject,
+                                                                              jlong h, jfloat s) {
+    if (auto* e = asEngine(h)) e->setStereoSpread(s);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetChorus(JNIEnv*, jobject, jlong h,
+                                                                        jfloat rateHz, jfloat depth,
+                                                                        jfloat wet) {
+    if (auto* e = asEngine(h)) e->setChorus(rateHz, depth, wet);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetDelay(JNIEnv*, jobject, jlong h,
+                                                                       jfloat timeSec, jfloat feedback,
+                                                                       jfloat wet, jboolean pingPong) {
+    if (auto* e = asEngine(h)) e->setDelay(timeSec, feedback, wet, pingPong == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetReverb(JNIEnv*, jobject, jlong h,
+                                                                        jfloat size, jfloat damp,
+                                                                        jfloat wet) {
+    if (auto* e = asEngine(h)) e->setReverb(size, damp, wet);
+}
+
+JNIEXPORT void JNICALL
 Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetDrive(JNIEnv*, jobject, jlong h,
                                                                        jfloat d) {
     if (auto* e = asEngine(h)) e->setDrive(d);

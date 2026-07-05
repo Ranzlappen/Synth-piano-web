@@ -11,6 +11,7 @@ add_library(synthpiano SHARED
     oscillator.cpp
     envelope.cpp
     filter.cpp
+    fx.cpp
     voice.cpp
     synth_engine.cpp
     jni_bridge.cpp

@@ -73,6 +73,9 @@ class SynthController(private val engine: NativeSynth) {
     private val _drive = MutableStateFlow(0f)
     val drive: StateFlow<Float> = _drive.asStateFlow()
 
+    private val _fx = MutableStateFlow(FxSettings())
+    val fx: StateFlow<FxSettings> = _fx.asStateFlow()
+
     private val _polyComp = MutableStateFlow(1f)
     val polyComp: StateFlow<Float> = _polyComp.asStateFlow()
 
@@ -124,7 +127,15 @@ class SynthController(private val engine: NativeSynth) {
             engine.setHeadroom(_headroom.value)
             engine.setMaxPolyphony(_maxPolyphony.value)
             engine.setDrive(_drive.value)
+            pushFxToEngine(_fx.value)
         }
+    }
+
+    private fun pushFxToEngine(fx: FxSettings) {
+        engine.setStereoSpread(fx.stereoSpread)
+        with(fx.chorus) { engine.setChorus(rateHz, depth, wet) }
+        with(fx.delay) { engine.setDelay(timeSec, feedback, wet, pingPong) }
+        with(fx.reverb) { engine.setReverb(size, damp, wet) }
     }
 
     private fun pushEnvelopeShapeToEngine(shape: EnvelopeShape) {
@@ -342,6 +353,13 @@ class SynthController(private val engine: NativeSynth) {
         engine.setDrive(safe)
     }
 
+    /** Replace the whole FX-bus state (spread + chorus + delay + reverb). */
+    fun setFx(fx: FxSettings) {
+        val safe = fx.sanitized()
+        _fx.value = safe
+        pushFxToEngine(safe)
+    }
+
     fun engine(): NativeSynth = engine
 
     private inline fun <T> MutableStateFlow<T>.update(transform: (T) -> T) {
@@ -369,3 +387,56 @@ data class VoiceShaping(
     val velocitySensitivity: Float = 1f,
     val glideSec: Float = 0f,
 )
+
+/** Master-bus chorus settings. Wet 0 = bypass. */
+data class ChorusSettings(
+    val rateHz: Float = 0.8f,
+    val depth: Float = 0.35f,
+    val wet: Float = 0f,
+)
+
+/** Master-bus stereo delay settings. Wet 0 = bypass. */
+data class DelaySettings(
+    val timeSec: Float = 0.3f,
+    val feedback: Float = 0.35f,
+    val wet: Float = 0f,
+    val pingPong: Boolean = true,
+)
+
+/** Master-bus Freeverb settings. Wet 0 = bypass. */
+data class ReverbSettings(
+    val size: Float = 0.5f,
+    val damp: Float = 0.5f,
+    val wet: Float = 0f,
+)
+
+/**
+ * Complete FX-bus state. Defaults are a bit-exact passthrough, so patches
+ * from before the FX bus existed sound identical.
+ */
+data class FxSettings(
+    val stereoSpread: Float = 0f,
+    val chorus: ChorusSettings = ChorusSettings(),
+    val delay: DelaySettings = DelaySettings(),
+    val reverb: ReverbSettings = ReverbSettings(),
+) {
+    fun sanitized() = FxSettings(
+        stereoSpread = stereoSpread.coerceIn(0f, 1f),
+        chorus = ChorusSettings(
+            rateHz = chorus.rateHz.coerceIn(0.05f, 3f),
+            depth = chorus.depth.coerceIn(0f, 1f),
+            wet = chorus.wet.coerceIn(0f, 1f),
+        ),
+        delay = DelaySettings(
+            timeSec = delay.timeSec.coerceIn(0.05f, 1f),
+            feedback = delay.feedback.coerceIn(0f, 0.9f),
+            wet = delay.wet.coerceIn(0f, 1f),
+            pingPong = delay.pingPong,
+        ),
+        reverb = ReverbSettings(
+            size = reverb.size.coerceIn(0f, 1f),
+            damp = reverb.damp.coerceIn(0f, 1f),
+            wet = reverb.wet.coerceIn(0f, 1f),
+        ),
+    )
+}

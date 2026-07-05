@@ -31,8 +31,12 @@ class Voice {
 public:
     void prepare(float sampleRate);
 
+    // [stereoSpread] in [0, 1] places the voice on a note-based constant-
+    // power pan (low notes left, high notes right, MIDI 64 centered). The
+    // pan position is fixed at noteOn; live spread changes affect the next
+    // note, not sounding ones.
     void noteOn(int32_t midiNote, float velocity, Waveform wf, const AdsrParams& adsr,
-                float glideSec, float velocitySensitivity, float prevHz);
+                float glideSec, float velocitySensitivity, float prevHz, float stereoSpread);
     void noteOff(const AdsrParams& adsr);
     void hardKill();  // immediate cutoff for voice stealing
 
@@ -49,8 +53,10 @@ public:
         }
     }
 
-    // Render N samples into out[], summing (so callers can mix many voices).
-    void renderAdd(float* out, int32_t numFrames, const AdsrParams& adsr,
+    // Render N samples into outL[]/outR[], summing (so callers can mix many
+    // voices). Mono synthesis panned by the constant-power gains fixed at
+    // noteOn.
+    void renderAdd(float* outL, float* outR, int32_t numFrames, const AdsrParams& adsr,
                    FilterParams& filter, VoiceModParams& mod);
 
     bool isActive() const { return envelope_.isActive(); }
@@ -86,6 +92,10 @@ private:
     float targetFreq_ = 440.0f;
     float freqDelta_ = 0.0f;  // per-sample increment toward targetFreq_; 0 when settled
     float bendMult_ = 1.0f;   // last-applied pitch-bend frequency multiplier
+
+    // Constant-power pan gains, fixed at noteOn from the engine's spread.
+    float gainL_ = 0.70710678f;
+    float gainR_ = 0.70710678f;
 };
 
 } // namespace synthpiano
