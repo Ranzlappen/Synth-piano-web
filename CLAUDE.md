@@ -7,8 +7,8 @@ A Kotlin/Compose Android port of the Python `Ranzlappen/synth-piano` Tkinter syn
 Single-module Android app. Audio runs entirely in C++ on the audio thread; Kotlin enqueues note events into a lock-free SPSC ring read by the engine. UI state holders live in Compose; persistent state (settings, key map, last loaded score path) lives in DataStore. There is no networking layer.
 
 * **`app/src/main/java/.../`** (Kotlin) — Compose UI, JNI wrapper, score model, MIDI manager, WAV recorder, hardware keyboard mapper.
-* **`app/src/main/cpp/`** (C++17) — Oboe audio stream callback, 16-voice polyphonic synth, oscillators (sine/square/saw/triangle), ADSR envelope, JNI bridge.
-* **`app/src/main/java/.../ui/dj/`** (Kotlin) — Self-contained two-deck DJ turntable tab. Audio playback uses two Android `MediaPlayer` instances (`DjEngine`), **completely separate** from the Oboe/C++ synth — it does not touch `NativeSynth`, the JNI bridge, or the audio-thread ring. Tracks load via the SAF picker or an optional MediaStore browse list.
+* **`app/src/main/cpp/`** (C++17) — Two Oboe engines with their own streams/callbacks: the 16-voice polyphonic synth (PolyBLEP band-limited oscillators, multi-segment envelope, per-voice SVF filter, stereo master FX bus with chorus/delay/reverb; `synth_engine.cpp` + `jni_bridge.cpp`) and the two-deck DJ engine (PCM decks with vinyl-rate playback, EQ, loops; `dj_engine.cpp` + `dj_jni_bridge.cpp`).
+* **`app/src/main/java/.../ui/dj/`** (Kotlin) — Two-deck DJ turntable tab UI. Playback runs on a dedicated C++ DJ engine (`dj_engine.cpp`) with its **own Oboe stream and callback**, a fully separate object from the synth engine — the two never share state. The app-scoped `audio/dj/DjController` (owned by `SynthApp`) drives it over its own JNI bridge (`dj_jni_bridge.cpp` / `audio/dj/NativeDj`), so deck playback survives tab switches and rotation. Tracks decode via MediaCodec (`audio/dj/TrackDecoder`, Dispatchers.IO) into native 16-bit PCM buffers; vinyl-style pitch/scratch comes from a variable-rate Catmull-Rom read head. Tracks load via the SAF picker or an optional MediaStore browse list.
 * **`app/src/main/assets/scores/`** — Bundled demo scores as Standard MIDI Files (`.mid`).
 
 ## Build & Development
@@ -26,14 +26,14 @@ Single-module Android app. Audio runs entirely in C++ on the audio thread; Kotli
 
 ## Key Conventions
 
-* **The audio thread does not allocate, lock, or call into the JVM.** Communication from Kotlin to the engine goes through `std::atomic` parameters and a lock-free single-producer/single-consumer ring of `NoteEvent` records read inside `onAudioReady`. Do not call `JNIEnv*` from inside the Oboe callback.
-* **All DSP lives in C++.** Kotlin must not implement oscillators, filters, or envelopes. The JNI surface is intentionally narrow (`noteOn`, `noteOff`, `setWaveform`, `setAdsr`, `start`, `stop`, `getMasterPeak`).
+* **The audio threads do not allocate, lock, or call into the JVM.** This applies to BOTH Oboe callbacks (synth `SynthEngine::onAudioReady` and DJ `DjEngine::onAudioReady`). Communication from Kotlin goes through `std::atomic` parameters and, for the synth, a lock-free single-producer/single-consumer ring of `NoteEvent` records. DJ track buffers use a double-slot publish with a two-callback quarantine before a retired slot is freed. Do not call `JNIEnv*` from inside an Oboe callback.
+* **All DSP lives in C++.** Kotlin must not implement oscillators, filters, envelopes, effects, or resamplers. Two intentionally narrow JNI surfaces exist: `NativeSynth` (notes, envelope/filter/FX params, recording/scope taps) and `audio/dj/NativeDj` (track load, transport, pitch/scratch, EQ/loop, mix).
 * **Score format is Standard MIDI File (`.mid`).** Read/written via the ktmidi library wrapped by `data/midi/SmfReader` and `data/midi/SmfWriter`. The in-memory domain model is `MidiScore` (event-based: PPQ + tempo map + notes + opaquely-preserved non-note events). The piano-roll editor in `ui/score/PianoRollEditor` mutates `MidiScore` directly. Live MIDI input is captured to `.mid` via `data/midi/SmfRecorder`, paired with the WAV sidecar in `<filesDir>/recordings/`.
 * **Landscape-only.** Manifest pins `screenOrientation="landscape"`. Compose code may assume `screenWidthDp >= 480`.
 * **Package ID is permanent**: `io.github.ranzlappen.synthpiano`. Do not rename without a Play Store migration plan.
 * **Hardware keyboard mapping defaults match the Python source** (ASDFG... white notes, WRTUI... black, `< Y X C V B N M , . -` chord pads). Defaults are stored in code; user remaps live in DataStore.
 * **Recording target is WAV only.** PCM 16-bit stereo at the device's actual sample rate is written to `Context.filesDir/recordings/`. No MP3 encoder dependency.
-* **DJ playback uses Android `MediaPlayer`, never Oboe.** The DJ tab (`ui/dj/`) is intentionally decoupled from the synth engine: two `MediaPlayer` instances, real-time pitch via `PlaybackParams`, crossfader/master via `setVolume`. It must not call into the synth, JNI, or the audio thread. The MediaStore browse list requires `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` (≤32); the SAF picker needs no permission.
+* **DJ audio runs on its own Oboe stream and C++ `DjEngine` (`dj_engine.cpp`), never on `MediaPlayer` and never inside the synth engine.** The decoupling invariant is object-level: the DJ engine is a separate heap object with its own callback, JNI bridge, and Kotlin controller (`audio/dj/DjController`, app-scoped on `SynthApp`); it must not touch `NativeSynth` or the synth's event ring, and vice versa. Decoding happens in Kotlin via MediaExtractor/MediaCodec on Dispatchers.IO into native 16-bit PCM (12 min/deck cap); all playback DSP (variable-rate read head, EQ, loop, crossfade, soft clip) is C++. The MediaStore browse list requires `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` (≤32); the SAF picker needs no permission.
 
 ## Deployment & CI/CD
 
@@ -87,7 +87,7 @@ Synth-piano-web/
 │   └── src/main/
 │       ├── AndroidManifest.xml
 │       ├── assets/scores/             # Bundled demo scores (.mid)
-│       ├── cpp/                       # Native Oboe + synth DSP
+│       ├── cpp/                       # Native Oboe DSP: synth engine + DJ engine
 │       ├── java/io/github/ranzlappen/synthpiano/
 │       │   ├── MainActivity.kt
 │       │   ├── SynthApp.kt

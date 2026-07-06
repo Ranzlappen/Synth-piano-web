@@ -11,9 +11,13 @@ add_library(synthpiano SHARED
     oscillator.cpp
     envelope.cpp
     filter.cpp
+    fx.cpp
     voice.cpp
     synth_engine.cpp
     jni_bridge.cpp
+    dj_deck.cpp
+    dj_engine.cpp
+    dj_jni_bridge.cpp
 )
 
 target_include_directories(synthpiano PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

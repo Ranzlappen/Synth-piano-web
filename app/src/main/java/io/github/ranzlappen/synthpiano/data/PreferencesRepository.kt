@@ -9,7 +9,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.ranzlappen.synthpiano.audio.Adsr
+import io.github.ranzlappen.synthpiano.audio.ChorusSettings
+import io.github.ranzlappen.synthpiano.audio.DelaySettings
 import io.github.ranzlappen.synthpiano.audio.FilterSettings
+import io.github.ranzlappen.synthpiano.audio.FxSettings
+import io.github.ranzlappen.synthpiano.audio.ReverbSettings
 import io.github.ranzlappen.synthpiano.audio.VoiceShaping
 import io.github.ranzlappen.synthpiano.audio.Waveform
 import kotlinx.coroutines.flow.Flow
@@ -57,6 +61,21 @@ private object Keys {
     val LANGUAGE_TAG = stringPreferencesKey("language_tag")
     val ADVANCED_EXPANDED = stringPreferencesKey("advanced_expanded_csv")
     val DJ_RECENT_JSON = stringPreferencesKey("dj_recent_json")
+    val DRIVE = floatPreferencesKey("drive")
+    val POLY_COMP = floatPreferencesKey("poly_compensation")
+    val HEADROOM = floatPreferencesKey("headroom")
+    val MAX_POLYPHONY = intPreferencesKey("max_polyphony")
+    val FX_SPREAD = floatPreferencesKey("fx_stereo_spread")
+    val FX_CHORUS_RATE = floatPreferencesKey("fx_chorus_rate_hz")
+    val FX_CHORUS_DEPTH = floatPreferencesKey("fx_chorus_depth")
+    val FX_CHORUS_WET = floatPreferencesKey("fx_chorus_wet")
+    val FX_DELAY_TIME = floatPreferencesKey("fx_delay_time_sec")
+    val FX_DELAY_FB = floatPreferencesKey("fx_delay_feedback")
+    val FX_DELAY_WET = floatPreferencesKey("fx_delay_wet")
+    val FX_DELAY_PINGPONG = booleanPreferencesKey("fx_delay_pingpong")
+    val FX_REVERB_SIZE = floatPreferencesKey("fx_reverb_size")
+    val FX_REVERB_DAMP = floatPreferencesKey("fx_reverb_damp")
+    val FX_REVERB_WET = floatPreferencesKey("fx_reverb_wet")
 }
 
 /**
@@ -99,6 +118,41 @@ class PreferencesRepository(private val context: Context) {
             velocitySensitivity = (prefs[Keys.VEL_SENS] ?: 1f).coerceIn(0f, 1f),
             glideSec = (prefs[Keys.GLIDE_SEC] ?: 0f).coerceIn(0f, 0.5f),
         )
+    }
+
+    val drive: Flow<Float> =
+        context.dataStore.data.map { (it[Keys.DRIVE] ?: 0f).coerceIn(0f, 1f) }
+
+    val polyComp: Flow<Float> =
+        context.dataStore.data.map { (it[Keys.POLY_COMP] ?: 1f).coerceIn(0f, 1f) }
+
+    val headroom: Flow<Float> =
+        context.dataStore.data.map { (it[Keys.HEADROOM] ?: 1f).coerceIn(0.5f, 1.5f) }
+
+    val maxPolyphony: Flow<Int> =
+        context.dataStore.data.map { (it[Keys.MAX_POLYPHONY] ?: 16).coerceIn(1, 16) }
+
+    /** Master FX bus (spread + chorus + delay + reverb). Defaults = bypass. */
+    val fx: Flow<FxSettings> = context.dataStore.data.map { prefs ->
+        FxSettings(
+            stereoSpread = prefs[Keys.FX_SPREAD] ?: 0f,
+            chorus = ChorusSettings(
+                rateHz = prefs[Keys.FX_CHORUS_RATE] ?: 0.8f,
+                depth = prefs[Keys.FX_CHORUS_DEPTH] ?: 0.35f,
+                wet = prefs[Keys.FX_CHORUS_WET] ?: 0f,
+            ),
+            delay = DelaySettings(
+                timeSec = prefs[Keys.FX_DELAY_TIME] ?: 0.3f,
+                feedback = prefs[Keys.FX_DELAY_FB] ?: 0.35f,
+                wet = prefs[Keys.FX_DELAY_WET] ?: 0f,
+                pingPong = prefs[Keys.FX_DELAY_PINGPONG] ?: true,
+            ),
+            reverb = ReverbSettings(
+                size = prefs[Keys.FX_REVERB_SIZE] ?: 0.5f,
+                damp = prefs[Keys.FX_REVERB_DAMP] ?: 0.5f,
+                wet = prefs[Keys.FX_REVERB_WET] ?: 0f,
+            ),
+        ).sanitized()
     }
 
     val userPresetsJson: Flow<String?> =
@@ -243,6 +297,29 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setVoiceShaping(s: VoiceShaping) = edit {
         it[Keys.VEL_SENS] = s.velocitySensitivity
         it[Keys.GLIDE_SEC] = s.glideSec
+    }
+
+    suspend fun setDrive(v: Float) = edit { it[Keys.DRIVE] = v.coerceIn(0f, 1f) }
+
+    suspend fun setPolyComp(v: Float) = edit { it[Keys.POLY_COMP] = v.coerceIn(0f, 1f) }
+
+    suspend fun setHeadroom(v: Float) = edit { it[Keys.HEADROOM] = v.coerceIn(0.5f, 1.5f) }
+
+    suspend fun setMaxPolyphony(n: Int) = edit { it[Keys.MAX_POLYPHONY] = n.coerceIn(1, 16) }
+
+    suspend fun setFx(fx: FxSettings) = edit {
+        val safe = fx.sanitized()
+        it[Keys.FX_SPREAD] = safe.stereoSpread
+        it[Keys.FX_CHORUS_RATE] = safe.chorus.rateHz
+        it[Keys.FX_CHORUS_DEPTH] = safe.chorus.depth
+        it[Keys.FX_CHORUS_WET] = safe.chorus.wet
+        it[Keys.FX_DELAY_TIME] = safe.delay.timeSec
+        it[Keys.FX_DELAY_FB] = safe.delay.feedback
+        it[Keys.FX_DELAY_WET] = safe.delay.wet
+        it[Keys.FX_DELAY_PINGPONG] = safe.delay.pingPong
+        it[Keys.FX_REVERB_SIZE] = safe.reverb.size
+        it[Keys.FX_REVERB_DAMP] = safe.reverb.damp
+        it[Keys.FX_REVERB_WET] = safe.reverb.wet
     }
 
     suspend fun setUserPresetsJson(json: String) = edit { it[Keys.USER_PRESETS_JSON] = json }
@@ -412,6 +489,10 @@ class PreferencesRepository(private val context: Context) {
         Keys.KEYBOARD_LAYOUT_JSON, Keys.USER_LAYOUTS_JSON,
         Keys.HAS_SEEN_LAYOUT_ONBOARDING, Keys.LANGUAGE_TAG,
         Keys.ADVANCED_EXPANDED,
+        Keys.DRIVE, Keys.POLY_COMP, Keys.HEADROOM, Keys.MAX_POLYPHONY,
+        Keys.FX_SPREAD, Keys.FX_CHORUS_RATE, Keys.FX_CHORUS_DEPTH, Keys.FX_CHORUS_WET,
+        Keys.FX_DELAY_TIME, Keys.FX_DELAY_FB, Keys.FX_DELAY_WET, Keys.FX_DELAY_PINGPONG,
+        Keys.FX_REVERB_SIZE, Keys.FX_REVERB_DAMP, Keys.FX_REVERB_WET,
     )
 }
 

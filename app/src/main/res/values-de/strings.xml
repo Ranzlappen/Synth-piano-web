@@ -276,4 +276,41 @@
     <!-- Envelope editor info popup -->
     <string name="info_envelope_editor_title">Hüllkurven-Editor</string>
     <string name="info_envelope_editor_body">Ziehe einen beliebigen Punkt nach links/rechts (Zeit) oder oben/unten (Pegel). Tippe auf eine leere Stelle der Linie, um einen neuen Punkt einzufügen. Halte einen Punkt gedrückt, um ihn zu entfernen. Der gestrichelte Kreis markiert den Sustain-Punkt — sein Pegel wird gehalten, solange eine Taste gedrückt ist.</string>
+
+    <!-- FX bus + Perform quick controls + DJ deck features -->
+    <string name="dj_load_failed">Track konnte nicht geladen werden: %1$s</string>
+    <string name="dj_eq_low">LOW</string>
+    <string name="dj_eq_mid">MID</string>
+    <string name="dj_eq_high">HI</string>
+    <string name="dj_loop_in">IN</string>
+    <string name="dj_loop_out">LOOP</string>
+    <string name="dj_loop_exit">EXIT</string>
+    <string name="dj_vinyl">VINYL</string>
+    <string name="sound_fx_title">Effekte</string>
+    <string name="sound_fx_spread">Stereobreite</string>
+    <string name="sound_fx_chorus">Chorus</string>
+    <string name="sound_fx_rate">Rate</string>
+    <string name="sound_fx_depth">Tiefe</string>
+    <string name="sound_fx_wet">Mix</string>
+    <string name="sound_fx_delay">Delay</string>
+    <string name="sound_fx_time">Zeit</string>
+    <string name="sound_fx_feedback">Feedback</string>
+    <string name="sound_fx_ping_pong">Ping-Pong</string>
+    <string name="sound_fx_reverb">Hall</string>
+    <string name="sound_fx_size">Größe</string>
+    <string name="sound_fx_damp">Dämpfung</string>
+    <string name="info_fx_spread_title">Stereobreite</string>
+    <string name="info_fx_spread_body" formatted="false">Verteilt jede Note nach Tonhöhe auf der Stereobühne: tiefe Noten wandern nach links, hohe nach rechts. 0&#160;% hält den Mix mono. Wirkt ab der nächsten gespielten Note.</string>
+    <string name="info_fx_chorus_title">Chorus</string>
+    <string name="info_fx_chorus_body">Verdoppelt den Klang mit einer langsam schwebenden Kopie pro Kanal und macht ihn breiter und schimmernder. Rate bestimmt das Schwebetempo, Tiefe die Intensität, Mix den Anteil.</string>
+    <string name="info_fx_delay_title">Delay</string>
+    <string name="info_fx_delay_body">Wiederholt den Klang nach der eingestellten Zeit als Echo. Feedback bestimmt, wie viele Wiederholungen ausklingen; Ping-Pong lässt jedes Echo zwischen links und rechts springen.</string>
+    <string name="info_fx_reverb_title">Hall</string>
+    <string name="info_fx_reverb_body">Legt Raumklang um den Sound. Größe bestimmt, wie groß der Raum wirkt, Dämpfung, wie schnell Höhen in der Hallfahne verklingen, Mix den Effektanteil.</string>
+    <string name="perform_quick_preset">Preset</string>
+    <string name="perform_quick_octave_down">Oktave runter</string>
+    <string name="perform_quick_octave_up">Oktave hoch</string>
+    <string name="perform_quick_cutoff">Cutoff</string>
+    <string name="perform_quick_expand">Schnellzugriff ausklappen</string>
+    <string name="perform_quick_collapse">Schnellzugriff einklappen</string>
 </resources>

@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ranzlappen.synthpiano.R
+import io.github.ranzlappen.synthpiano.SynthApp
 import io.github.ranzlappen.synthpiano.audio.RecordingSession
 import io.github.ranzlappen.synthpiano.data.midi.SmfRecorder
 import io.github.ranzlappen.synthpiano.audio.SynthController
@@ -108,6 +109,9 @@ fun SynthAppRoot(
     val recorder = remember { WavRecorder(synth) }
     val smfRecorder = remember { SmfRecorder(synth, scope) }
     val session = remember { RecordingSession(recorder, smfRecorder, scope) }
+    // Snapshotted at record-start so the .mid sidecar's bar grid matches
+    // the metronome tempo the user actually played against.
+    val tempoBpm by prefs.tempoBpm.collectAsState(initial = 120)
     val isRecording by session.isRecording.collectAsState()
     val elapsed by session.elapsedMs.collectAsState()
     val lastPath by session.lastPath.collectAsState()
@@ -136,7 +140,7 @@ fun SynthAppRoot(
                 isRecording = isRecording,
                 elapsedMs = elapsed,
                 hasLastRecording = lastPath != null,
-                onRecordToggle = { session.toggle(ctx) },
+                onRecordToggle = { session.toggle(ctx, tempoBpm) },
                 onShareLast = { session.shareLast(ctx) },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
@@ -160,13 +164,14 @@ fun SynthAppRoot(
                         Tab.Perform -> PerformTab(
                             synth = synth,
                             prefs = prefs,
+                            presets = presets,
                             keyboardScrollStates = keyboardScrollStates,
                             modifierScrollStates = modifierScrollStates,
                             keyboardZoomStates = keyboardZoomStates,
                         )
                         Tab.Sound -> SoundTab(synth = synth, prefs = prefs, presets = presets)
                         Tab.Compose -> ComposerTab(synth = synth, prefs = prefs, scoreState = scoreState)
-                        Tab.Dj -> DjScreen(prefs = prefs)
+                        Tab.Dj -> DjScreen(dj = SynthApp.get().dj, prefs = prefs)
                         Tab.Setup -> SetupTab(
                             synth = synth,
                             prefs = prefs,

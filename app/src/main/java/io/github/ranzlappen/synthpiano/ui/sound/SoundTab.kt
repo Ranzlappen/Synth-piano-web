@@ -28,6 +28,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +54,7 @@ import io.github.ranzlappen.synthpiano.R
 import io.github.ranzlappen.synthpiano.audio.Adsr
 import io.github.ranzlappen.synthpiano.audio.EnvelopeShape
 import io.github.ranzlappen.synthpiano.audio.FilterSettings
+import io.github.ranzlappen.synthpiano.audio.FxSettings
 import io.github.ranzlappen.synthpiano.audio.SynthController
 import io.github.ranzlappen.synthpiano.audio.VoiceShaping
 import io.github.ranzlappen.synthpiano.audio.Waveform
@@ -96,6 +98,7 @@ fun SoundTab(
     val headroom by synth.headroom.collectAsState()
     val maxPolyphony by synth.maxPolyphony.collectAsState()
     val drive by synth.drive.collectAsState()
+    val fx by synth.fx.collectAsState()
     val userPresets by presets.userPresets.collectAsState(initial = emptyList())
     val selectedPresetName by prefs.lastPresetName.collectAsState(initial = null)
 
@@ -103,6 +106,11 @@ fun SoundTab(
     LaunchedEffect(adsr) { prefs.setAdsr(adsr) }
     LaunchedEffect(filter) { prefs.setFilter(filter) }
     LaunchedEffect(voice) { prefs.setVoiceShaping(voice) }
+    LaunchedEffect(drive) { prefs.setDrive(drive) }
+    LaunchedEffect(polyComp) { prefs.setPolyComp(polyComp) }
+    LaunchedEffect(headroom) { prefs.setHeadroom(headroom) }
+    LaunchedEffect(maxPolyphony) { prefs.setMaxPolyphony(maxPolyphony) }
+    LaunchedEffect(fx) { prefs.setFx(fx) }
 
     // Three responsive layout tiers compact horizontally; vertical scroll
     // is always enabled so every slider stays reachable even when the cards
@@ -177,6 +185,13 @@ fun SoundTab(
         val scopeCard: @Composable (Modifier) -> Unit = { m ->
             OscilloscopeCard(synth = synth, modifier = m)
         }
+        val fxCard: @Composable (Modifier) -> Unit = { m ->
+            FxCard(
+                fx = fx,
+                onFx = synth::setFx,
+                modifier = m,
+            )
+        }
 
         when (tier) {
             SoundLayoutTier.Tablet -> {
@@ -194,6 +209,7 @@ fun SoundTab(
                 ) {
                     flt(Modifier.weight(1f))
                     voc(Modifier.weight(1f))
+                    fxCard(Modifier.weight(1f))
                 }
             }
             SoundLayoutTier.Mid -> {
@@ -211,6 +227,7 @@ fun SoundTab(
                     flt(Modifier.weight(1f))
                     voc(Modifier.weight(1.5f))
                 }
+                fxCard(Modifier.fillMaxWidth().wrapContentHeight())
                 scopeCard(Modifier.fillMaxWidth().height(140.dp))
             }
             SoundLayoutTier.Narrow -> {
@@ -219,6 +236,7 @@ fun SoundTab(
                 scopeCard(Modifier.fillMaxWidth().height(220.dp))
                 flt(Modifier.fillMaxWidth().wrapContentHeight())
                 voc(Modifier.fillMaxWidth().wrapContentHeight())
+                fxCard(Modifier.fillMaxWidth().wrapContentHeight())
             }
         }
     }
@@ -780,6 +798,149 @@ private fun FilterCard(
                 info = InfoCopy(R.string.info_resonance_title, R.string.info_resonance_body),
             )
         }
+    }
+}
+
+/**
+ * Master FX bus controls: stereo spread plus chorus / delay / reverb
+ * sections. Each section leads with its Mix slider — at 0 the effect is
+ * fully bypassed in the engine, so the card is safe to leave anywhere.
+ */
+@Composable
+private fun FxCard(
+    fx: FxSettings,
+    onFx: (FxSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GlassCard(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.sound_fx_title), style = MaterialTheme.typography.titleMedium)
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_spread),
+                value = fx.stereoSpread,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(stereoSpread = it)) },
+                info = InfoCopy(R.string.info_fx_spread_title, R.string.info_fx_spread_body),
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+
+            FxSectionHeader(
+                title = stringResource(R.string.sound_fx_chorus),
+                info = InfoCopy(R.string.info_fx_chorus_title, R.string.info_fx_chorus_body),
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_wet),
+                value = fx.chorus.wet,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(chorus = fx.chorus.copy(wet = it))) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_rate),
+                value = fx.chorus.rateHz,
+                range = 0.05f..3f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(chorus = fx.chorus.copy(rateHz = it))) },
+                valueFormatter = { v -> "%.2f Hz".format(v) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_depth),
+                value = fx.chorus.depth,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(chorus = fx.chorus.copy(depth = it))) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+
+            FxSectionHeader(
+                title = stringResource(R.string.sound_fx_delay),
+                info = InfoCopy(R.string.info_fx_delay_title, R.string.info_fx_delay_body),
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_wet),
+                value = fx.delay.wet,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(delay = fx.delay.copy(wet = it))) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_time),
+                value = fx.delay.timeSec,
+                range = 0.05f..1f,
+                isSeconds = true,
+                onChange = { onFx(fx.copy(delay = fx.delay.copy(timeSec = it))) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_feedback),
+                value = fx.delay.feedback,
+                range = 0f..0.9f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(delay = fx.delay.copy(feedback = it))) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.sound_fx_ping_pong),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = fx.delay.pingPong,
+                    onCheckedChange = { onFx(fx.copy(delay = fx.delay.copy(pingPong = it))) },
+                )
+            }
+
+            FxSectionHeader(
+                title = stringResource(R.string.sound_fx_reverb),
+                info = InfoCopy(R.string.info_fx_reverb_title, R.string.info_fx_reverb_body),
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_wet),
+                value = fx.reverb.wet,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(reverb = fx.reverb.copy(wet = it))) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_size),
+                value = fx.reverb.size,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(reverb = fx.reverb.copy(size = it))) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_fx_damp),
+                value = fx.reverb.damp,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onFx(fx.copy(reverb = fx.reverb.copy(damp = it))) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FxSectionHeader(title: String, info: InfoCopy) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        InfoIconButton(info = info)
     }
 }
 

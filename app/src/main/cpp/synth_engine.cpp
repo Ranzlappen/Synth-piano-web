@@ -72,6 +72,10 @@ bool SynthEngine::start() {
     for (auto& v : voices_) {
         v.prepare(static_cast<float>(stream_->getSampleRate()));
     }
+    const float sr = static_cast<float>(stream_->getSampleRate());
+    chorus_.prepare(sr);
+    delay_.prepare(sr);
+    reverb_.prepare(sr);
 
     result = stream_->requestStart();
     if (result != oboe::Result::OK) {
@@ -144,6 +148,13 @@ bool SynthEngine::postChannelPressure(float value) {
     return tryPost(e);
 }
 
+bool SynthEngine::postPitchBend(float value) {
+    NoteEvent e{};
+    e.kind = NoteEvent::Kind::PitchBend;
+    e.velocity = value;
+    return tryPost(e);
+}
+
 void SynthEngine::drainEvents() {
     const int32_t r = readIdx_.load(std::memory_order_relaxed);
     const int32_t w = writeIdx_.load(std::memory_order_acquire);
@@ -203,8 +214,9 @@ void SynthEngine::applyEvent(const NoteEvent& e) {
             const auto wf = static_cast<Waveform>(waveform_.load(std::memory_order_relaxed));
             const float glide = glideSec_.load(std::memory_order_relaxed);
             const float velSens = velocitySensitivity_.load(std::memory_order_relaxed);
+            const float spread = stereoSpread_.load(std::memory_order_relaxed);
             if (v->isActive()) v->hardKill();
-            v->noteOn(e.midiNote, e.velocity, wf, envelope_, glide, velSens, lastTargetHz_);
+            v->noteOn(e.midiNote, e.velocity, wf, envelope_, glide, velSens, lastTargetHz_, spread);
             v->setAge(++voiceTickCount_);
             lastTargetHz_ = 440.0f * std::pow(2.0f,
                 (static_cast<float>(e.midiNote) - 69.0f) / 12.0f);
@@ -257,6 +269,13 @@ void SynthEngine::applyEvent(const NoteEvent& e) {
             mod_.channelPressure.store(v, std::memory_order_relaxed);
             break;
         }
+        case NoteEvent::Kind::PitchBend: {
+            float v = e.velocity;
+            if (v < -1.0f) v = -1.0f;
+            if (v > 1.0f) v = 1.0f;
+            mod_.pitchBend.store(v, std::memory_order_relaxed);
+            break;
+        }
     }
 }
 
@@ -265,13 +284,15 @@ oboe::DataCallbackResult SynthEngine::onAudioReady(oboe::AudioStream* /*stream*/
                                                    int32_t numFrames) {
     auto* out = static_cast<float*>(audioData);
 
-    // Render mono mix into a stack scratch buffer, then duplicate to stereo.
-    // numFrames is bounded by Oboe's burst (typically 96..480), well within
-    // a stack frame.
+    // Render the stereo mix into stack scratch buffers. numFrames is
+    // bounded by Oboe's burst (typically 96..480), well within a stack
+    // frame (2 × 4 KB).
     constexpr int32_t kMaxBurstFrames = 1024;
-    float scratch[kMaxBurstFrames];
+    float scratchL[kMaxBurstFrames];
+    float scratchR[kMaxBurstFrames];
     if (numFrames > kMaxBurstFrames) numFrames = kMaxBurstFrames;
-    std::memset(scratch, 0, sizeof(float) * numFrames);
+    std::memset(scratchL, 0, sizeof(float) * numFrames);
+    std::memset(scratchR, 0, sizeof(float) * numFrames);
 
     drainEvents();
 
@@ -281,8 +302,14 @@ oboe::DataCallbackResult SynthEngine::onAudioReady(oboe::AudioStream* /*stream*/
     }
 
     for (auto& v : voices_) {
-        v.renderAdd(scratch, numFrames, envelope_, filter_, mod_);
+        v.renderAdd(scratchL, scratchR, numFrames, envelope_, filter_, mod_);
     }
+
+    // Master FX bus. Each effect runs every block (never gated on voice
+    // activity) so delay/reverb tails ring out after the last release.
+    chorus_.process(scratchL, scratchR, numFrames, fx_);
+    delay_.process(scratchL, scratchR, numFrames, fx_);
+    reverb_.process(scratchL, scratchR, numFrames, fx_);
 
     const float amp = masterAmp_.load(std::memory_order_relaxed);
     const float comp = polyComp_.load(std::memory_order_relaxed);
@@ -311,20 +338,22 @@ oboe::DataCallbackResult SynthEngine::onAudioReady(oboe::AudioStream* /*stream*/
         // aliases back into the audible band when chord pads stacked
         // voices past unity. tanh is bounded to (-1, 1) by construction
         // and is C^infty, so high polyphony saturates gracefully instead
-        // of crackling.
-        out[2 * i + 0] = out[2 * i + 1] =
-            std::tanh(scratch[i] * amp * voiceGain * headroom);
-        const float s = out[2 * i + 0];
+        // of crackling. Applied per channel.
+        const float postGain = amp * voiceGain * headroom;
+        const float sl = std::tanh(scratchL[i] * postGain);
+        const float sr = std::tanh(scratchR[i] * postGain);
+        out[2 * i + 0] = sl;
+        out[2 * i + 1] = sr;
 
-        const float a = std::fabs(s);
+        const float a = std::max(std::fabs(sl), std::fabs(sr));
         if (a > localPeak) localPeak = a;
 
         if (recording) {
-            // Write stereo into ring; drop frames if reader is too far behind.
+            // Write true L/R into the ring; drop frames if the reader lags.
             const int32_t nextWrite = (recWrite + 1) & kRecordingRingMask;
             if (nextWrite != (recRead & kRecordingRingMask)) {
-                recordingRing_[(recWrite & kRecordingRingMask) * 2 + 0] = s;
-                recordingRing_[(recWrite & kRecordingRingMask) * 2 + 1] = s;
+                recordingRing_[(recWrite & kRecordingRingMask) * 2 + 0] = sl;
+                recordingRing_[(recWrite & kRecordingRingMask) * 2 + 1] = sr;
                 recWrite = nextWrite;
             }
         }
@@ -332,7 +361,9 @@ oboe::DataCallbackResult SynthEngine::onAudioReady(oboe::AudioStream* /*stream*/
         if (scopeOn) {
             const int32_t nextScope = (scopeWrite + 1) & kScopeRingMask;
             if (nextScope != (scopeRead & kScopeRingMask)) {
-                scopeRing_[scopeWrite & kScopeRingMask] = s;
+                // Mono fold-down keeps the scope display stable regardless
+                // of spread/FX width.
+                scopeRing_[scopeWrite & kScopeRingMask] = (sl + sr) * 0.5f;
                 scopeWrite = nextScope;
             }
         }

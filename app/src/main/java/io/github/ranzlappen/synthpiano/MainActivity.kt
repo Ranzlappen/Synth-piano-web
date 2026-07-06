@@ -69,6 +69,11 @@ class MainActivity : AppCompatActivity() {
             synth.setFilter(f.cutoffHz, f.resonance)
             synth.setVelocitySensitivity(v.velocitySensitivity)
             synth.setGlideSec(v.glideSec)
+            synth.setDrive(app.prefs.drive.first())
+            synth.setPolyCompensation(app.prefs.polyComp.first())
+            synth.setHeadroom(app.prefs.headroom.first())
+            synth.setMaxPolyphony(app.prefs.maxPolyphony.first())
+            synth.setFx(app.prefs.fx.first())
         }
 
         setContent {
@@ -115,9 +120,17 @@ class MainActivity : AppCompatActivity() {
         synth.allNotesOff()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // DJ decks pause when the app is backgrounded; djOrNull() avoids
+        // spinning up the engine just to pause nothing.
+        SynthApp.get().djOrNull()?.pauseAll()
+    }
+
     override fun onDestroy() {
         midi.detach()
         synth.stop()
+        if (isFinishing) SynthApp.get().djOrNull()?.shutdown()
         super.onDestroy()
     }
 

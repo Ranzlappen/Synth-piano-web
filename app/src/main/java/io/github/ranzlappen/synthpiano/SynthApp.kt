@@ -5,6 +5,7 @@ import android.util.Log
 import io.github.ranzlappen.synthpiano.audio.NativeSynth
 import io.github.ranzlappen.synthpiano.audio.SynthController
 import io.github.ranzlappen.synthpiano.audio.WavRecorder
+import io.github.ranzlappen.synthpiano.audio.dj.DjController
 import io.github.ranzlappen.synthpiano.data.LayoutRepository
 import io.github.ranzlappen.synthpiano.data.PreferencesRepository
 import io.github.ranzlappen.synthpiano.data.PresetRepository
@@ -27,6 +28,21 @@ class SynthApp : Application() {
 
     lateinit var layouts: LayoutRepository
         private set
+
+    /**
+     * App-scoped DJ controller so deck playback survives tab switches and
+     * configuration changes. Created lazily on first access; its Oboe
+     * stream starts only when a track is loaded.
+     */
+    val dj: DjController by lazy {
+        DjController(applicationContext).also { djInitialized = true }
+    }
+
+    /** Non-creating accessor for lifecycle hooks that must not spin up the DJ engine. */
+    fun djOrNull(): DjController? = if (djInitialized) dj else null
+
+    @Volatile
+    private var djInitialized = false
 
     private val migrationScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 

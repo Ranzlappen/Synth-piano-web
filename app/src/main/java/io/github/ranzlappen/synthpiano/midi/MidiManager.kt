@@ -84,50 +84,41 @@ class MidiManager(
     }
 }
 
-/** Parses raw MIDI bytes and maps Note On/Off + CC123 to the synth. */
+/**
+ * Feeds raw MIDI bytes through a stateful [MidiByteStreamParser] (running
+ * status and messages split across onSend callbacks are handled there) and
+ * maps complete messages onto the synth. The channel nibble is ignored —
+ * the engine is mono-timbral, so all channels merge.
+ */
 private class SynthMidiReceiver(private val synth: SynthController) : MidiReceiver() {
-    override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
-        var i = 0
-        while (i < count) {
-            val b0 = msg[offset + i].toInt() and 0xFF
-            val status = b0 and 0xF0
-            when (status) {
-                0x90 -> { // Note On
-                    if (i + 2 >= count) return
-                    val note = msg[offset + i + 1].toInt() and 0x7F
-                    val vel = msg[offset + i + 2].toInt() and 0x7F
-                    if (vel > 0) synth.noteOn(note, vel / 127f, NoteSource.MIDI) else synth.noteOff(note)
-                    i += 3
-                }
-                0x80 -> { // Note Off
-                    if (i + 2 >= count) return
-                    val note = msg[offset + i + 1].toInt() and 0x7F
-                    synth.noteOff(note)
-                    i += 3
-                }
-                0xB0 -> { // Control Change
-                    if (i + 2 >= count) return
-                    val cc = msg[offset + i + 1].toInt() and 0x7F
-                    val value = msg[offset + i + 2].toInt() and 0x7F
-                    when (cc) {
-                        11 -> synth.setExpression(value / 127f, NoteSource.MIDI)
-                        64 -> synth.setSustainPedal(value >= 64, NoteSource.MIDI)
-                        123 -> synth.allNotesOff()
-                        // Other CCs are ignored at the engine layer today.
-                    }
-                    i += 3
-                }
-                0xD0 -> { // Channel Pressure — 2 bytes (status + value)
-                    if (i + 1 >= count) return
-                    val value = msg[offset + i + 1].toInt() and 0x7F
-                    synth.setChannelPressure(value / 127f, NoteSource.MIDI)
-                    i += 2
-                }
-                else -> {
-                    // Unhandled: skip a single byte and resync.
-                    i += 1
-                }
+    private val parser = MidiByteStreamParser(object : MidiByteStreamParser.Listener {
+        override fun onNoteOn(channel: Int, note: Int, velocity: Int) {
+            synth.noteOn(note, velocity / 127f, NoteSource.MIDI)
+        }
+
+        override fun onNoteOff(channel: Int, note: Int) {
+            synth.noteOff(note)
+        }
+
+        override fun onControlChange(channel: Int, controller: Int, value: Int) {
+            when (controller) {
+                11 -> synth.setExpression(value / 127f, NoteSource.MIDI)
+                64 -> synth.setSustainPedal(value >= 64, NoteSource.MIDI)
+                123 -> synth.allNotesOff()
+                // Other CCs are ignored at the engine layer today.
             }
         }
+
+        override fun onChannelPressure(channel: Int, pressure: Int) {
+            synth.setChannelPressure(pressure / 127f, NoteSource.MIDI)
+        }
+
+        override fun onPitchBend(channel: Int, bend14: Int) {
+            synth.setPitchBend((bend14 - 8192) / 8192f)
+        }
+    })
+
+    override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
+        parser.feed(msg, offset, count)
     }
 }

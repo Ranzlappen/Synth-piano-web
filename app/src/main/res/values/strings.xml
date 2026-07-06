@@ -31,6 +31,14 @@
     <string name="dj_empty_library">No audio files found</string>
     <string name="dj_load_a">→ A</string>
     <string name="dj_load_b">→ B</string>
+    <string name="dj_load_failed">Couldn\'t load track: %1$s</string>
+    <string name="dj_eq_low">LOW</string>
+    <string name="dj_eq_mid">MID</string>
+    <string name="dj_eq_high">HI</string>
+    <string name="dj_loop_in">IN</string>
+    <string name="dj_loop_out">LOOP</string>
+    <string name="dj_loop_exit">EXIT</string>
+    <string name="dj_vinyl">VINYL</string>
 
     <!-- Synth controls -->
     <string name="waveform">Waveform</string>
@@ -212,6 +220,35 @@
     <string name="sound_cutoff">Cutoff</string>
     <string name="sound_resonance">Resonance</string>
     <string name="sound_drive">Drive</string>
+    <string name="sound_fx_title">Effects</string>
+    <string name="sound_fx_spread">Stereo spread</string>
+    <string name="sound_fx_chorus">Chorus</string>
+    <string name="sound_fx_rate">Rate</string>
+    <string name="sound_fx_depth">Depth</string>
+    <string name="sound_fx_wet">Mix</string>
+    <string name="sound_fx_delay">Delay</string>
+    <string name="sound_fx_time">Time</string>
+    <string name="sound_fx_feedback">Feedback</string>
+    <string name="sound_fx_ping_pong">Ping-pong</string>
+    <string name="sound_fx_reverb">Reverb</string>
+    <string name="sound_fx_size">Size</string>
+    <string name="sound_fx_damp">Damping</string>
+    <string name="info_fx_spread_title">Stereo spread</string>
+    <string name="info_fx_spread_body">Places each note on the stereo stage by pitch: low notes drift left, high notes right. 0% keeps the mix mono. Takes effect from the next note played.</string>
+    <string name="info_fx_chorus_title">Chorus</string>
+    <string name="info_fx_chorus_body">Doubles the sound with a slowly wavering copy per channel, adding width and shimmer. Rate sets the waver speed, Depth its intensity, Mix how much is blended in.</string>
+    <string name="info_fx_delay_title">Delay</string>
+    <string name="info_fx_delay_body">Echoes the sound after the set time. Feedback controls how many repeats ring out; ping-pong bounces each repeat between left and right.</string>
+    <string name="info_fx_reverb_title">Reverb</string>
+    <string name="info_fx_reverb_body">Adds room ambience around the sound. Size sets how large the space feels, Damping how quickly highs fade in the tail, Mix the wet level.</string>
+
+    <!-- Perform tab quick-controls strip -->
+    <string name="perform_quick_preset">Preset</string>
+    <string name="perform_quick_octave_down">Octave down</string>
+    <string name="perform_quick_octave_up">Octave up</string>
+    <string name="perform_quick_cutoff">Cutoff</string>
+    <string name="perform_quick_expand">Expand quick controls</string>
+    <string name="perform_quick_collapse">Collapse quick controls</string>
 
     <!-- Slider info popups (title / body pairs) -->
     <string name="info_attack_title">Attack</string>
