@@ -79,12 +79,14 @@ data class TempoEvent(
  * Kinds of continuous-controller events the editor and engine interpret
  * directly. Everything else stays in [MidiScore.nonNoteEvents].
  */
-enum class ControlKind { SUSTAIN, EXPRESSION, CHANNEL_PRESSURE }
+enum class ControlKind { SUSTAIN, EXPRESSION, CHANNEL_PRESSURE, PITCH_BEND, MOD_WHEEL }
 
 /**
  * A typed continuous-controller event. For [ControlKind.SUSTAIN] the value
  * is binary (0 = released, 127 = held — we treat anything ≥ 64 as held on
  * the wire but normalise to 0 / 127 on import to keep round-trip stable).
+ * For [ControlKind.PITCH_BEND] the value is the coarse (MSB) 7-bit wheel
+ * position: 64 = centered, 0 = full down, 127 = full up.
  */
 data class ControlEvent(
     val tick: Int,

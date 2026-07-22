@@ -21,10 +21,20 @@ struct VoiceModParams {
     std::atomic<float> expression{1.0f};
     // Channel aftertouch: 0..1. Adds 0..pressureSensitivity gain on top of velocity.
     std::atomic<float> channelPressure{0.0f};
-    // Pitch-bend wheel: -1..+1 mapped to ±2 semitones. Read once per block;
-    // does not re-pitch the Karplus-Strong (Piano) delay line, which is
-    // fixed at excite time.
+    // Pitch-bend wheel: -1..+1. The engine converts this to the
+    // pitchBendMult frequency multiplier once per block using the
+    // user-configurable bend range. Does not re-pitch the Karplus-Strong
+    // (Piano) delay line, which is fixed at excite time.
     std::atomic<float> pitchBend{0.0f};
+
+    // Per-block modulation outputs, written by the engine at the top of each
+    // audio callback (before voice rendering) and read by voices inside the
+    // same callback. Plain non-atomic floats: they never cross threads.
+    // Defaults are exact no-ops.
+    float pitchBendMult = 1.0f;  // bend wheel as a frequency multiplier
+    float lfoPitchMult = 1.0f;   // LFO frequency multiplier (vibrato)
+    float lfoCutoffMult = 1.0f;  // LFO filter-cutoff multiplier (wobble)
+    float lfoAmpGain = 1.0f;     // LFO gain multiplier in (0, 1] (tremolo)
 };
 
 class Voice {

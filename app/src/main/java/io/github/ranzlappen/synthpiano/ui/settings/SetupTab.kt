@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ranzlappen.synthpiano.BuildConfig
@@ -86,12 +88,10 @@ fun SetupTab(
     var saveAsCurrent by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    // Each settings card as a standalone lambda so the tab can flow them
+    // into a single column (phones) or two balanced columns (>= 840 dp).
+    val sections: List<@Composable () -> Unit> = listOf(
+        {
         // Audio
         SettingsSection(title = stringResource(R.string.settings_audio)) {
             val rate = synth.engine().sampleRate()
@@ -103,7 +103,8 @@ fun SetupTab(
                 else stringResource(R.string.settings_engine_stopped),
             )
         }
-
+        },
+        {
         // MIDI
         SettingsSection(title = stringResource(R.string.settings_midi)) {
             if (devices.isEmpty()) {
@@ -118,8 +119,26 @@ fun SetupTab(
                     InfoRow("• $name")
                 }
             }
+            // Pitch-bend wheel range. Applies to any bend source (MIDI wheel
+            // or recorded score); persisted so it survives restarts.
+            val bendRange by synth.pitchBendRange.collectAsState()
+            LaunchedEffect(bendRange) { prefs.setPitchBendRange(bendRange) }
+            Text(
+                stringResource(R.string.setup_bend_range),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(2, 5, 12, 24).forEach { semis ->
+                    FilterChip(
+                        selected = bendRange.toInt() == semis,
+                        onClick = { synth.setPitchBendRange(semis.toFloat()) },
+                        label = { Text(stringResource(R.string.setup_bend_range_semis, semis)) },
+                    )
+                }
+            }
         }
-
+        },
+        {
         // Keyboard Layout (panels + drag-and-drop)
         SettingsSection(title = stringResource(R.string.settings_keyboard_layout)) {
             Text(
@@ -207,7 +226,8 @@ fun SetupTab(
                 }
             }
         }
-
+        },
+        {
         // Hardware Keyboard (with editor)
         SettingsSection(title = stringResource(R.string.settings_keyboard)) {
             Box(modifier = Modifier.fillMaxWidth().height(320.dp)) {
@@ -217,7 +237,8 @@ fun SetupTab(
                 )
             }
         }
-
+        },
+        {
         // Theme
         SettingsSection(title = stringResource(R.string.settings_theme)) {
             Row(
@@ -236,7 +257,8 @@ fun SetupTab(
                 }
             }
         }
-
+        },
+        {
         // Language
         SettingsSection(title = stringResource(R.string.settings_language)) {
             FlowRow(
@@ -267,12 +289,14 @@ fun SetupTab(
                 }
             }
         }
-
+        },
+        {
         // Bug Report
         SettingsSection(title = stringResource(R.string.settings_bug_report)) {
             BugReportSection(synth = synth, midi = midi)
         }
-
+        },
+        {
         // About
         SettingsSection(title = stringResource(R.string.settings_about)) {
             InfoRow(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
@@ -280,6 +304,37 @@ fun SetupTab(
             InfoRow(stringResource(R.string.about_engine))
             InfoRow(stringResource(R.string.about_license))
         }
+        },
+    )
+
+    val wide = LocalConfiguration.current.screenWidthDp >= 840
+    if (wide) {
+        // Two balanced columns: the tall hardware-keyboard editor anchors
+        // the right side so neither column towers over the other.
+        val left = listOf(sections[0], sections[1], sections[2], sections[4], sections[5])
+        val right = listOf(sections[3], sections[6], sections[7])
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) { left.forEach { it() } }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) { right.forEach { it() } }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) { sections.forEach { it() } }
     }
 
     if (saveAsCurrent) {

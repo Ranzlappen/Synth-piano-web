@@ -60,6 +60,14 @@
     <string name="recording_now">REC</string>
     <string name="recordings_section">Grabaciones</string>
     <string name="recordings_empty">Aún no hay grabaciones</string>
+    <string name="recording_play_on_deck">Reproducir en plato de DJ</string>
+    <string name="recording_deck_a">Reproducir en el plato A</string>
+    <string name="recording_deck_b">Reproducir en el plato B</string>
+    <string name="recording_sent_to_deck">Cargando en el plato %1$s — ver la pestaña DJ</string>
+    <string name="recording_rename_title">Renombrar grabación</string>
+    <string name="recording_rename_failed">No se pudo renombrar: nombre en uso o no válido</string>
+    <string name="recording_delete_title">Eliminar grabación</string>
+    <string name="recording_delete_confirm">¿Eliminar \"%1$s\"? También se elimina su archivo MIDI.</string>
     <string name="recording_delete">Eliminar</string>
 
     <!-- Score -->
@@ -282,6 +290,8 @@
     <string name="dj_eq_low">LOW</string>
     <string name="dj_eq_mid">MID</string>
     <string name="dj_eq_high">HI</string>
+    <string name="dj_filter">FILT</string>
+    <string name="dj_hot_cue">Hot cue %1$d</string>
     <string name="dj_loop_in">IN</string>
     <string name="dj_loop_out">LOOP</string>
     <string name="dj_loop_exit">SALIR</string>
@@ -307,6 +317,15 @@
     <string name="info_fx_delay_body">Repite el sonido como eco tras el tiempo elegido. La retroalimentación controla cuántas repeticiones suenan; el ping-pong hace rebotar cada eco entre izquierda y derecha.</string>
     <string name="info_fx_reverb_title">Reverberación</string>
     <string name="info_fx_reverb_body">Envuelve el sonido con ambiente de sala. Tamaño define lo grande que parece el espacio, Amortiguación la rapidez con que se apagan los agudos en la cola y Mezcla el nivel del efecto.</string>
+    <string name="sound_lfo_title">LFO</string>
+    <string name="sound_lfo_rate">Velocidad</string>
+    <string name="sound_lfo_vibrato">Vibrato</string>
+    <string name="sound_lfo_filter">Mod. de filtro</string>
+    <string name="sound_lfo_tremolo">Trémolo</string>
+    <string name="info_lfo_title">LFO</string>
+    <string name="info_lfo_body">Una onda lenta que anima el sonido. El vibrato hace oscilar el tono (la rueda de modulación MIDI añade más), la modulación de filtro barre el corte con efecto wah y el trémolo pulsa el volumen. Todo a 0 apaga el LFO.</string>
+    <string name="setup_bend_range">Rango de pitch bend</string>
+    <string name="setup_bend_range_semis">±%1$d semitonos</string>
     <string name="perform_quick_preset">Preset</string>
     <string name="perform_quick_octave_down">Octava abajo</string>
     <string name="perform_quick_octave_up">Octava arriba</string>

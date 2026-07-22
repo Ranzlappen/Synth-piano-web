@@ -61,6 +61,12 @@ public:
         eqMidDb_.store(midDb, std::memory_order_relaxed);
         eqHighDb_.store(highDb, std::memory_order_relaxed);
     }
+    /**
+     * One-knob DJ filter in [-1, +1]: negative sweeps a low-pass down from
+     * 20 kHz to 200 Hz, positive sweeps a high-pass up from 20 Hz to 8 kHz,
+     * and a small dead zone around 0 is a true bypass.
+     */
+    void setFilter(float v) { filter_.store(v, std::memory_order_relaxed); }
     void setLoop(int64_t startFrame, int64_t endFrame, bool on) {
         loopStart_.store(startFrame, std::memory_order_relaxed);
         loopEnd_.store(endFrame, std::memory_order_relaxed);
@@ -98,6 +104,7 @@ private:
     };
 
     void updateEqCoeffs(float lowDb, float midDb, float highDb);
+    void updateFilterCoeffs(float v);
     void readFrame(const DjTrackBuffer& t, double pos, float& l, float& r) const;
 
     // Double-slot track publish (RCU-lite; see class comment).
@@ -123,6 +130,7 @@ private:
     std::atomic<float> eqLowDb_{0.0f};
     std::atomic<float> eqMidDb_{0.0f};
     std::atomic<float> eqHighDb_{0.0f};
+    std::atomic<float> filter_{0.0f};
     std::atomic<int64_t> loopStart_{0};
     std::atomic<int64_t> loopEnd_{0};
     std::atomic<bool> loopOn_{false};
@@ -139,6 +147,12 @@ private:
     float cachedLowDb_ = 0.0f, cachedMidDb_ = 0.0f, cachedHighDb_ = 0.0f;
     bool eqDirty_ = true;
     Biquad eqLowL_, eqMidL_, eqHighL_, eqLowR_, eqMidR_, eqHighR_;
+    // One-knob DJ filter (post-EQ). Coefficients recomputed only when the
+    // knob moved; filterActive_ mirrors whether we're outside the dead zone.
+    float cachedFilter_ = 0.0f;
+    bool filterDirty_ = true;
+    bool filterActive_ = false;
+    Biquad filterL_, filterR_;
     // Short crossfade after a loop wrap to hide the discontinuity.
     double xfadeGhostPos_ = 0.0;
     int32_t xfadeRemaining_ = 0;

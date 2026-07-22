@@ -226,6 +226,37 @@ class SmfReaderWriterTest {
     }
 
     @Test
+    fun roundTripPreservesPitchBendAndModWheel() {
+        val original = MidiScore(
+            ppq = 480,
+            notes = mutableListOf(Note(0, 60, 100, 0, 960)),
+            controlEvents = mutableListOf(
+                ControlEvent(0, 0, ControlKind.PITCH_BEND, 64),    // center
+                ControlEvent(240, 0, ControlKind.PITCH_BEND, 127), // full up
+                ControlEvent(480, 0, ControlKind.PITCH_BEND, 0),   // full down
+                ControlEvent(120, 0, ControlKind.MOD_WHEEL, 90),
+            ),
+        )
+        val parsed = SmfReader.read(SmfWriter.write(original))
+        val bends = parsed.controlEvents.filter { it.kind == ControlKind.PITCH_BEND }
+            .sortedBy { it.tick }
+        assertEquals(3, bends.size)
+        assertEquals(64, bends[0].value)
+        assertEquals(127, bends[1].value)
+        assertEquals(0, bends[2].value)
+        val mod = parsed.controlEvents.filter { it.kind == ControlKind.MOD_WHEEL }
+        assertEquals(1, mod.size)
+        assertEquals(90, mod[0].value)
+        assertEquals(120, mod[0].tick)
+        // Neither message may leak into the raw event list as a duplicate.
+        val leaked = parsed.nonNoteEvents.count {
+            (it.statusByte and 0xF0) == 0xE0 ||
+                ((it.statusByte and 0xF0) == 0xB0 && it.data1 == 1)
+        }
+        assertEquals(0, leaked)
+    }
+
+    @Test
     fun sustainBelowThresholdNormalisesToReleased() {
         // Hardware that emits half-pedal values should still produce a clean
         // 0/127 typed event on import.

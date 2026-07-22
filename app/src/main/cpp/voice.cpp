@@ -68,8 +68,10 @@ void Voice::renderAdd(float* outL, float* outR, int32_t numFrames, const AdsrPar
                       FilterParams& filter, VoiceModParams& mod) {
     if (!envelope_.isActive()) return;
 
-    // Recompute filter coefficients once per audio block. Cheap, no allocation.
-    filter_.updateCoeffs(filter.cutoffHz.load(std::memory_order_relaxed),
+    // Recompute filter coefficients once per audio block. Cheap, no
+    // allocation. The LFO cutoff multiplier folds in here; updateCoeffs
+    // clamps the product to a stable range.
+    filter_.updateCoeffs(filter.cutoffHz.load(std::memory_order_relaxed) * mod.lfoCutoffMult,
                          filter.resonance.load(std::memory_order_relaxed));
 
     // Velocity-sensitivity gain: lerp(1.0, velocity, sensitivity).
@@ -81,7 +83,8 @@ void Voice::renderAdd(float* outL, float* outR, int32_t numFrames, const AdsrPar
     constexpr float kPressureSensitivity = 0.5f;
     const float expression = mod.expression.load(std::memory_order_relaxed);
     const float pressure = mod.channelPressure.load(std::memory_order_relaxed);
-    const float gain = velocityGain * expression * (1.0f + kPressureSensitivity * pressure);
+    const float gain = velocityGain * expression * (1.0f + kPressureSensitivity * pressure)
+                       * mod.lfoAmpGain;
 
     // Drive: pre-filter tanh saturation. depth=0 is a true bypass (driveAmount==1.0
     // and tanh(x) ≈ x for small x); depth=1 yields a 5x pre-gain into tanh, giving
@@ -91,13 +94,14 @@ void Voice::renderAdd(float* outL, float* outR, int32_t numFrames, const AdsrPar
     const float driveAmount = 1.0f + drive * 4.0f;
     const bool driveActive = drive > 1e-3f;
 
-    // Pitch bend: shared wheel value, ±2 semitones, read once per block.
-    // Retune only when the multiplier changed so the steady-state cost is
-    // zero; per-block granularity (~2-10 ms) is smooth enough for a wheel.
-    const float bend = mod.pitchBend.load(std::memory_order_relaxed);
-    const float bendMult = std::exp2(bend * (2.0f / 12.0f));
-    if (bendMult != bendMult_) {
-        bendMult_ = bendMult;
+    // Pitch modulation: the shared bend wheel (range set by the engine's
+    // pitchBendMult) combined with the per-block LFO vibrato multiplier.
+    // Retune only when the combined multiplier changed so the steady-state
+    // cost is zero; per-block granularity (~2-10 ms) is smooth enough for
+    // both a wheel and a sub-20 Hz LFO.
+    const float pitchMult = mod.pitchBendMult * mod.lfoPitchMult;
+    if (pitchMult != bendMult_) {
+        bendMult_ = pitchMult;
         osc_.setFrequency(currentFreq_ * bendMult_);
     }
 

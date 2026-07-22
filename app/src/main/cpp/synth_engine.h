@@ -27,7 +27,8 @@ constexpr int32_t kMaxVoices = 16;
 //   Sustain          → 0.0 (released) or 1.0 (held)
 //   Expression       → 0..1 (CC#11 / 127)
 //   ChannelPressure  → 0..1 (pressure / 127)
-//   PitchBend        → -1..+1 (14-bit wheel, center 0; ±2 semitones)
+//   PitchBend        → -1..+1 (14-bit wheel, center 0; range configurable)
+//   ModWheel         → 0..1 (CC#1 / 127; adds LFO vibrato depth)
 struct NoteEvent {
     enum class Kind : int8_t {
         NoteOn,
@@ -37,6 +38,7 @@ struct NoteEvent {
         Expression,
         ChannelPressure,
         PitchBend,
+        ModWheel,
     };
     Kind kind = Kind::NoteOff;
     int8_t midiNote = 0;
@@ -60,6 +62,7 @@ public:
     bool postExpression(float value);          // 0..1
     bool postChannelPressure(float value);     // 0..1
     bool postPitchBend(float value);           // -1..+1
+    bool postModWheel(float value);            // 0..1
 
     void setWaveform(Waveform w) { waveform_.store(static_cast<int32_t>(w), std::memory_order_relaxed); }
     void setMasterAmp(float a) { masterAmp_.store(a, std::memory_order_relaxed); }
@@ -87,6 +90,28 @@ public:
 
     void setVelocitySensitivity(float v) {
         velocitySensitivity_.store(v, std::memory_order_relaxed);
+    }
+
+    /**
+     * Single engine-wide LFO (sine) with independent per-target depths.
+     * rateHz in [0.05, 20]. vibratoSemis is the pitch depth in semitones
+     * [0, 1]; filterDepth in [0, 1] maps to ±2 octaves of cutoff sweep;
+     * tremoloDepth in [0, 1] dips the gain to (1 - depth) at the trough.
+     * All depths at 0 make the LFO a bit-exact no-op. The mod wheel
+     * (CC#1) adds up to kModWheelVibratoSemis of vibrato on top.
+     */
+    void setLfo(float rateHz, float vibratoSemis, float filterDepth, float tremoloDepth) {
+        lfoRateHz_.store(rateHz, std::memory_order_relaxed);
+        lfoVibratoSemis_.store(vibratoSemis, std::memory_order_relaxed);
+        lfoFilterDepth_.store(filterDepth, std::memory_order_relaxed);
+        lfoTremoloDepth_.store(tremoloDepth, std::memory_order_relaxed);
+    }
+
+    // Pitch-bend wheel range in semitones, clamped to [1, 24]. Default 2.
+    void setPitchBendRange(float semis) {
+        if (semis < 1.0f) semis = 1.0f;
+        if (semis > 24.0f) semis = 24.0f;
+        bendRangeSemis_.store(semis, std::memory_order_relaxed);
     }
 
     void setGlideSec(float s) {
@@ -233,6 +258,11 @@ private:
     std::atomic<int32_t> waveform_{static_cast<int32_t>(Waveform::Sine)};
     std::atomic<float> masterAmp_{0.7f};
     std::atomic<float> velocitySensitivity_{1.0f};
+    std::atomic<float> lfoRateHz_{5.0f};
+    std::atomic<float> lfoVibratoSemis_{0.0f};
+    std::atomic<float> lfoFilterDepth_{0.0f};
+    std::atomic<float> lfoTremoloDepth_{0.0f};
+    std::atomic<float> bendRangeSemis_{2.0f};
     std::atomic<float> glideSec_{0.0f};
     std::atomic<float> stereoSpread_{0.0f};
     std::atomic<float> polyComp_{1.0f};
@@ -245,6 +275,10 @@ private:
     float polyGainSmoothed_{1.0f}; // audio-thread only; one-pole smoother for voice-count gain
     // Sustain pedal state. Audio-thread-only — flipped by drainEvents().
     bool sustainHeld_{false};
+    // Mod wheel (CC#1) value 0..1. Audio-thread-only — set by drainEvents().
+    float modWheel_{0.0f};
+    // LFO phase in [0, 1). Audio-thread-only — advanced once per block.
+    float lfoPhase_{0.0f};
 };
 
 } // namespace synthpiano

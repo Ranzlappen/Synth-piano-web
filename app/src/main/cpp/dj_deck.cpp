@@ -174,6 +174,51 @@ void DjDeck::updateEqCoeffs(float lowDb, float midDb, float highDb) {
     shelf(eqHighL_, eqHighR_, 2500.0f, highDb, /*high=*/true);
 }
 
+void DjDeck::updateFilterCoeffs(float v) {
+    // Dead zone around center = true bypass.
+    constexpr float kDeadZone = 0.03f;
+    if (v > -kDeadZone && v < kDeadZone) {
+        filterActive_ = false;
+        filterL_.reset();
+        filterR_.reset();
+        return;
+    }
+    filterActive_ = true;
+    const float sr = outSampleRate_;
+    const bool highpass = v > 0.0f;
+    // Exponential sweeps: LP 20 kHz → 200 Hz on the left half,
+    // HP 20 Hz → 8 kHz on the right half.
+    const float cutoff = highpass
+        ? 20.0f * std::pow(400.0f, v)          // 20 * (8000/20)^v
+        : 20000.0f * std::pow(100.0f, v);      // 20000 * (200/20000)^(-v)
+    const float fc = std::clamp(cutoff, 20.0f, sr * 0.45f);
+    // Slight resonance gives the sweep the classic DJ-filter character
+    // without ringing at rest.
+    const float q = 0.9f;
+    const float w0 = 2.0f * kPi * fc / sr;
+    const float cw = std::cos(w0);
+    const float alpha = std::sin(w0) / (2.0f * q);
+    float b0, b1, b2;
+    if (highpass) {
+        b0 = (1.0f + cw) * 0.5f;
+        b1 = -(1.0f + cw);
+        b2 = (1.0f + cw) * 0.5f;
+    } else {
+        b0 = (1.0f - cw) * 0.5f;
+        b1 = 1.0f - cw;
+        b2 = (1.0f - cw) * 0.5f;
+    }
+    const float a0 = 1.0f + alpha;
+    const float a1 = -2.0f * cw;
+    const float a2 = 1.0f - alpha;
+    const float inv = 1.0f / a0;
+    filterL_.b0 = filterR_.b0 = b0 * inv;
+    filterL_.b1 = filterR_.b1 = b1 * inv;
+    filterL_.b2 = filterR_.b2 = b2 * inv;
+    filterL_.a1 = filterR_.a1 = a1 * inv;
+    filterL_.a2 = filterR_.a2 = a2 * inv;
+}
+
 void DjDeck::readFrame(const DjTrackBuffer& t, double pos, float& l, float& r) const {
     const int64_t last = t.frames - 1;
     const auto i1 = static_cast<int64_t>(pos);
@@ -232,6 +277,14 @@ void DjDeck::renderAdd(float* outL, float* outR, int32_t numFrames, float extern
         eqDirty_ = false;
     }
     const bool eqActive = lowDb != 0.0f || midDb != 0.0f || highDb != 0.0f;
+
+    // One-knob filter: recompute only when the knob moved.
+    const float filterVal = filter_.load(std::memory_order_relaxed);
+    if (filterDirty_ || filterVal != cachedFilter_) {
+        updateFilterCoeffs(filterVal);
+        cachedFilter_ = filterVal;
+        filterDirty_ = false;
+    }
 
     // Vinyl rate: file-rate ratio × pitch fader × jog nudge, slewed ~15 ms
     // against zipper. The nudge multiplier decays back to 1 over ~250 ms.
@@ -302,6 +355,10 @@ void DjDeck::renderAdd(float* outL, float* outR, int32_t numFrames, float extern
         if (eqActive) {
             l = eqHighL_.tick(eqMidL_.tick(eqLowL_.tick(l)));
             r = eqHighR_.tick(eqMidR_.tick(eqLowR_.tick(r)));
+        }
+        if (filterActive_) {
+            l = filterL_.tick(l);
+            r = filterR_.tick(r);
         }
 
         const float g = playGain_ * volume;

@@ -55,6 +55,7 @@ import io.github.ranzlappen.synthpiano.audio.Adsr
 import io.github.ranzlappen.synthpiano.audio.EnvelopeShape
 import io.github.ranzlappen.synthpiano.audio.FilterSettings
 import io.github.ranzlappen.synthpiano.audio.FxSettings
+import io.github.ranzlappen.synthpiano.audio.LfoSettings
 import io.github.ranzlappen.synthpiano.audio.SynthController
 import io.github.ranzlappen.synthpiano.audio.VoiceShaping
 import io.github.ranzlappen.synthpiano.audio.Waveform
@@ -99,6 +100,7 @@ fun SoundTab(
     val maxPolyphony by synth.maxPolyphony.collectAsState()
     val drive by synth.drive.collectAsState()
     val fx by synth.fx.collectAsState()
+    val lfo by synth.lfo.collectAsState()
     val userPresets by presets.userPresets.collectAsState(initial = emptyList())
     val selectedPresetName by prefs.lastPresetName.collectAsState(initial = null)
 
@@ -111,6 +113,7 @@ fun SoundTab(
     LaunchedEffect(headroom) { prefs.setHeadroom(headroom) }
     LaunchedEffect(maxPolyphony) { prefs.setMaxPolyphony(maxPolyphony) }
     LaunchedEffect(fx) { prefs.setFx(fx) }
+    LaunchedEffect(lfo) { prefs.setLfo(lfo) }
 
     // Three responsive layout tiers compact horizontally; vertical scroll
     // is always enabled so every slider stays reachable even when the cards
@@ -192,6 +195,13 @@ fun SoundTab(
                 modifier = m,
             )
         }
+        val lfoCard: @Composable (Modifier) -> Unit = { m ->
+            LfoCard(
+                lfo = lfo,
+                onLfo = synth::setLfo,
+                modifier = m,
+            )
+        }
 
         when (tier) {
             SoundLayoutTier.Tablet -> {
@@ -209,7 +219,13 @@ fun SoundTab(
                 ) {
                     flt(Modifier.weight(1f))
                     voc(Modifier.weight(1f))
-                    fxCard(Modifier.weight(1f))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        lfoCard(Modifier.fillMaxWidth().wrapContentHeight())
+                        fxCard(Modifier.fillMaxWidth().wrapContentHeight())
+                    }
                 }
             }
             SoundLayoutTier.Mid -> {
@@ -227,7 +243,13 @@ fun SoundTab(
                     flt(Modifier.weight(1f))
                     voc(Modifier.weight(1.5f))
                 }
-                fxCard(Modifier.fillMaxWidth().wrapContentHeight())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    lfoCard(Modifier.weight(1f))
+                    fxCard(Modifier.weight(1.5f))
+                }
                 scopeCard(Modifier.fillMaxWidth().height(140.dp))
             }
             SoundLayoutTier.Narrow -> {
@@ -235,6 +257,7 @@ fun SoundTab(
                 env(Modifier.fillMaxWidth().wrapContentHeight())
                 scopeCard(Modifier.fillMaxWidth().height(220.dp))
                 flt(Modifier.fillMaxWidth().wrapContentHeight())
+                lfoCard(Modifier.fillMaxWidth().wrapContentHeight())
                 voc(Modifier.fillMaxWidth().wrapContentHeight())
                 fxCard(Modifier.fillMaxWidth().wrapContentHeight())
             }
@@ -796,6 +819,60 @@ private fun FilterCard(
                 isSeconds = false,
                 onChange = { onFilter(filter.copy(resonance = it)) },
                 info = InfoCopy(R.string.info_resonance_title, R.string.info_resonance_body),
+            )
+        }
+    }
+}
+
+/**
+ * Engine-wide LFO: one sine oscillator with independent depths for pitch
+ * (vibrato), filter cutoff (wobble), and amplitude (tremolo). All depths at
+ * 0 keep the engine bit-exact, so the card is safe to ignore.
+ */
+@Composable
+private fun LfoCard(
+    lfo: LfoSettings,
+    onLfo: (LfoSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GlassCard(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FxSectionHeader(
+                title = stringResource(R.string.sound_lfo_title),
+                info = InfoCopy(R.string.info_lfo_title, R.string.info_lfo_body),
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_lfo_rate),
+                value = lfo.rateHz,
+                range = 0.05f..12f,
+                isSeconds = false,
+                onChange = { onLfo(lfo.copy(rateHz = it)) },
+                valueFormatter = { v -> "%.2f Hz".format(v) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_lfo_vibrato),
+                value = lfo.vibratoSemis,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onLfo(lfo.copy(vibratoSemis = it)) },
+                // Depth in cents reads more musically than fractional semitones.
+                valueFormatter = { v -> "%d ct".format((v * 100f).toInt()) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_lfo_filter),
+                value = lfo.filterDepth,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onLfo(lfo.copy(filterDepth = it)) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
+            )
+            EnvelopeSlider(
+                label = stringResource(R.string.sound_lfo_tremolo),
+                value = lfo.tremoloDepth,
+                range = 0f..1f,
+                isSeconds = false,
+                onChange = { onLfo(lfo.copy(tremoloDepth = it)) },
+                valueFormatter = { v -> "%d%%".format((v * 100f).toInt()) },
             )
         }
     }

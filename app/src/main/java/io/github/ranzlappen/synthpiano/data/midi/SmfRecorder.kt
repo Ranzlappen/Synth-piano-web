@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * Captures live note events from [SynthController.noteEvents] for the
@@ -204,7 +205,9 @@ class SmfRecorder(
                 .coerceAtLeast(0)
             val value = when (ev.kind) {
                 ControlKind.SUSTAIN -> if (ev.value >= 0.5f) 127 else 0
-                else -> (ev.value.coerceIn(0f, 1f) * 127f).toInt().coerceIn(0, 127)
+                // Round-to-nearest so a centered bend (0.5 → 63.5) lands on
+                // the canonical 64 rather than truncating to 63.
+                else -> (ev.value.coerceIn(0f, 1f) * 127f).roundToInt().coerceIn(0, 127)
             }
             out += ControlEvent(tick = tick, channel = 0, kind = ev.kind, value = value)
         }

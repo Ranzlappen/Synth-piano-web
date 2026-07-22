@@ -121,6 +121,12 @@ Java_io_github_ranzlappen_synthpiano_audio_dj_NativeDj_nativeSetEq(JNIEnv*, jobj
 }
 
 JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_dj_NativeDj_nativeSetFilter(JNIEnv*, jobject, jlong h,
+                                                                        jint deck, jfloat v) {
+    if (auto* e = asDj(h)) e->deck(deck).setFilter(v);
+}
+
+JNIEXPORT void JNICALL
 Java_io_github_ranzlappen_synthpiano_audio_dj_NativeDj_nativeSetLoop(JNIEnv*, jobject, jlong h,
                                                                       jint deck, jlong startFrame,
                                                                       jlong endFrame, jboolean on) {

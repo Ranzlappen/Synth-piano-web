@@ -13,6 +13,7 @@ import io.github.ranzlappen.synthpiano.audio.ChorusSettings
 import io.github.ranzlappen.synthpiano.audio.DelaySettings
 import io.github.ranzlappen.synthpiano.audio.FilterSettings
 import io.github.ranzlappen.synthpiano.audio.FxSettings
+import io.github.ranzlappen.synthpiano.audio.LfoSettings
 import io.github.ranzlappen.synthpiano.audio.ReverbSettings
 import io.github.ranzlappen.synthpiano.audio.VoiceShaping
 import io.github.ranzlappen.synthpiano.audio.Waveform
@@ -76,6 +77,11 @@ private object Keys {
     val FX_REVERB_SIZE = floatPreferencesKey("fx_reverb_size")
     val FX_REVERB_DAMP = floatPreferencesKey("fx_reverb_damp")
     val FX_REVERB_WET = floatPreferencesKey("fx_reverb_wet")
+    val LFO_RATE_HZ = floatPreferencesKey("lfo_rate_hz")
+    val LFO_VIBRATO = floatPreferencesKey("lfo_vibrato_semis")
+    val LFO_FILTER = floatPreferencesKey("lfo_filter_depth")
+    val LFO_TREMOLO = floatPreferencesKey("lfo_tremolo_depth")
+    val PITCH_BEND_RANGE = floatPreferencesKey("pitch_bend_range")
 }
 
 /**
@@ -154,6 +160,20 @@ class PreferencesRepository(private val context: Context) {
             ),
         ).sanitized()
     }
+
+    /** Engine-wide LFO (rate + per-target depths). Defaults = no modulation. */
+    val lfo: Flow<LfoSettings> = context.dataStore.data.map { prefs ->
+        LfoSettings(
+            rateHz = prefs[Keys.LFO_RATE_HZ] ?: 5f,
+            vibratoSemis = prefs[Keys.LFO_VIBRATO] ?: 0f,
+            filterDepth = prefs[Keys.LFO_FILTER] ?: 0f,
+            tremoloDepth = prefs[Keys.LFO_TREMOLO] ?: 0f,
+        ).sanitized()
+    }
+
+    /** Pitch-bend wheel range in semitones. */
+    val pitchBendRange: Flow<Float> =
+        context.dataStore.data.map { (it[Keys.PITCH_BEND_RANGE] ?: 2f).coerceIn(1f, 24f) }
 
     val userPresetsJson: Flow<String?> =
         context.dataStore.data.map { it[Keys.USER_PRESETS_JSON] }
@@ -321,6 +341,17 @@ class PreferencesRepository(private val context: Context) {
         it[Keys.FX_REVERB_DAMP] = safe.reverb.damp
         it[Keys.FX_REVERB_WET] = safe.reverb.wet
     }
+
+    suspend fun setLfo(lfo: LfoSettings) = edit {
+        val safe = lfo.sanitized()
+        it[Keys.LFO_RATE_HZ] = safe.rateHz
+        it[Keys.LFO_VIBRATO] = safe.vibratoSemis
+        it[Keys.LFO_FILTER] = safe.filterDepth
+        it[Keys.LFO_TREMOLO] = safe.tremoloDepth
+    }
+
+    suspend fun setPitchBendRange(semis: Float) =
+        edit { it[Keys.PITCH_BEND_RANGE] = semis.coerceIn(1f, 24f) }
 
     suspend fun setUserPresetsJson(json: String) = edit { it[Keys.USER_PRESETS_JSON] = json }
 

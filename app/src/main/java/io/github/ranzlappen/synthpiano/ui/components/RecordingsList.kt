@@ -1,6 +1,7 @@
 package io.github.ranzlappen.synthpiano.ui.components
 
 import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +16,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,8 +45,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ranzlappen.synthpiano.R
+import io.github.ranzlappen.synthpiano.SynthApp
 import io.github.ranzlappen.synthpiano.audio.RecordingExporter
 import io.github.ranzlappen.synthpiano.audio.WavRecorder
+import io.github.ranzlappen.synthpiano.audio.dj.DeckId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,8 +60,13 @@ import java.util.Locale
 
 /**
  * Lists every WAV recording under [WavRecorder.recordingsDir], with
- * inline share + delete actions. Refreshes whenever [refreshTick] changes
- * (callers bump it after a recording stops).
+ * inline play-on-DJ-deck, rename, export, share, and delete actions.
+ * Refreshes whenever [refreshTick] changes (callers bump it after a
+ * recording stops).
+ *
+ * "Play on deck" loads the WAV into one of the DJ engine's decks — the
+ * app's only in-app playback path, deliberately reusing the native deck
+ * pipeline instead of adding a separate player.
  *
  * Each row reads the WAV header to compute duration in mm:ss; if parsing
  * fails the row falls back to the file size in KB.
@@ -65,6 +80,8 @@ fun RecordingsList(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<RecordingEntry>>(emptyList()) }
+    var renameTarget by remember { mutableStateOf<RecordingEntry?>(null) }
+    var deleteTarget by remember { mutableStateOf<RecordingEntry?>(null) }
 
     LaunchedEffect(refreshTick) {
         entries = scanRecordings(ctx)
@@ -88,11 +105,53 @@ fun RecordingsList(
                 // Pre-Q: MediaStore.Downloads doesn't exist. Fall back to the
                 // share sheet, which on every Android version offers "Save to
                 // Files" as one of the targets.
-                val midi = entry.path.removeSuffix(".wav") + ".mid"
-                val paths = listOf(entry.path) + listOfNotNull(File(midi).takeIf { it.exists() }?.absolutePath)
-                recorder.shareFiles(ctx, paths)
+                recorder.shareFiles(ctx, entry.path.withMidiSidecar())
             }
         }
+    }
+
+    val onSendToDeck: (RecordingEntry, DeckId) -> Unit = remember(ctx) {
+        { entry, deck ->
+            SynthApp.get().dj.load(deck, Uri.fromFile(File(entry.path)), entry.displayName)
+            Toast.makeText(
+                ctx,
+                ctx.getString(R.string.recording_sent_to_deck, deck.name),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    renameTarget?.let { target ->
+        RenameRecordingDialog(
+            entry = target,
+            onDismiss = { renameTarget = null },
+            onRenamed = {
+                renameTarget = null
+                entries = scanRecordings(ctx)
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.recording_delete_title)) },
+            text = { Text(stringResource(R.string.recording_delete_confirm, target.displayName)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        target.path.withMidiSidecar().forEach { runCatching { File(it).delete() } }
+                        entries = entries.filterNot { it.path == target.path }
+                        deleteTarget = null
+                    },
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (entries.isEmpty()) {
@@ -113,15 +172,11 @@ fun RecordingsList(
         items(items = entries, key = { it.path }) { entry ->
             RecordingRow(
                 entry = entry,
-                onShare = { recorder.share(ctx, entry.path) },
+                onSendToDeck = { deck -> onSendToDeck(entry, deck) },
+                onRename = { renameTarget = entry },
+                onShare = { recorder.shareFiles(ctx, entry.path.withMidiSidecar()) },
                 onExport = { onExport(entry) },
-                onDelete = {
-                    runCatching { File(entry.path).delete() }
-                    // Also remove the sibling .mid so the next recording with the
-                    // same name (rare but possible) doesn't get an orphan pair.
-                    runCatching { File(entry.path.removeSuffix(".wav") + ".mid").delete() }
-                    entries = entries.filterNot { it.path == entry.path }
-                },
+                onDelete = { deleteTarget = entry },
             )
         }
     }
@@ -130,13 +185,16 @@ fun RecordingsList(
 @Composable
 private fun RecordingRow(
     entry: RecordingEntry,
+    onSendToDeck: (DeckId) -> Unit,
+    onRename: () -> Unit,
     onShare: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    var deckMenuOpen by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
@@ -149,7 +207,7 @@ private fun RecordingRow(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
             Text(
                 entry.displayName,
                 style = MaterialTheme.typography.bodyLarge,
@@ -159,6 +217,38 @@ private fun RecordingRow(
                 entry.subtitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box {
+            IconButton(onClick = { deckMenuOpen = true }) {
+                Icon(
+                    Icons.Filled.Album,
+                    contentDescription = stringResource(R.string.recording_play_on_deck),
+                    tint = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            DropdownMenu(expanded = deckMenuOpen, onDismissRequest = { deckMenuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.recording_deck_a)) },
+                    onClick = {
+                        deckMenuOpen = false
+                        onSendToDeck(DeckId.A)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.recording_deck_b)) },
+                    onClick = {
+                        deckMenuOpen = false
+                        onSendToDeck(DeckId.B)
+                    },
+                )
+            }
+        }
+        IconButton(onClick = onRename) {
+            Icon(
+                Icons.Filled.Edit,
+                contentDescription = stringResource(R.string.action_rename),
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         IconButton(onClick = onExport) {
@@ -183,6 +273,72 @@ private fun RecordingRow(
             )
         }
     }
+}
+
+@Composable
+private fun RenameRecordingDialog(
+    entry: RecordingEntry,
+    onDismiss: () -> Unit,
+    onRenamed: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    var name by remember(entry.path) { mutableStateOf(entry.displayName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.recording_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.sound_preset_name_label)) },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (renameRecording(entry.path, name)) {
+                        onRenamed()
+                    } else {
+                        Toast.makeText(
+                            ctx,
+                            ctx.getString(R.string.recording_rename_failed),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                enabled = name.isNotBlank(),
+            ) { Text(stringResource(R.string.action_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+/** The WAV path plus its `.mid` sidecar, when one exists on disk. */
+private fun String.withMidiSidecar(): List<String> {
+    val midi = removeSuffix(".wav") + ".mid"
+    return listOf(this) + listOfNotNull(File(midi).takeIf { it.exists() }?.absolutePath)
+}
+
+/**
+ * Rename the WAV and its `.mid` sidecar in place. Rejects blank names,
+ * path separators, and collisions with an existing recording.
+ */
+private fun renameRecording(path: String, newName: String): Boolean {
+    val safe = newName.trim()
+    if (safe.isEmpty() || safe.contains('/') || safe.contains('\\')) return false
+    val src = File(path)
+    val dir = src.parentFile ?: return false
+    val dst = File(dir, "$safe.wav")
+    if (dst.exists() && dst.absolutePath != src.absolutePath) return false
+    if (!runCatching { src.renameTo(dst) }.getOrDefault(false)) return false
+    val midi = File(path.removeSuffix(".wav") + ".mid")
+    if (midi.exists()) {
+        runCatching { midi.renameTo(File(dir, "$safe.mid")) }
+    }
+    return true
 }
 
 private data class RecordingEntry(

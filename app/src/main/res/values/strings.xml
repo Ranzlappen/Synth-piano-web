@@ -35,6 +35,8 @@
     <string name="dj_eq_low">LOW</string>
     <string name="dj_eq_mid">MID</string>
     <string name="dj_eq_high">HI</string>
+    <string name="dj_filter">FILT</string>
+    <string name="dj_hot_cue">Hot cue %1$d</string>
     <string name="dj_loop_in">IN</string>
     <string name="dj_loop_out">LOOP</string>
     <string name="dj_loop_exit">EXIT</string>
@@ -68,6 +70,14 @@
     <string name="recording_now">REC</string>
     <string name="recordings_section">Recordings</string>
     <string name="recordings_empty">No recordings yet</string>
+    <string name="recording_play_on_deck">Play on DJ deck</string>
+    <string name="recording_deck_a">Play on Deck A</string>
+    <string name="recording_deck_b">Play on Deck B</string>
+    <string name="recording_sent_to_deck">Loading on Deck %1$s — see the DJ tab</string>
+    <string name="recording_rename_title">Rename recording</string>
+    <string name="recording_rename_failed">Couldn\'t rename — name in use or invalid</string>
+    <string name="recording_delete_title">Delete recording</string>
+    <string name="recording_delete_confirm">Delete \"%1$s\"? Its MIDI sidecar is removed too.</string>
     <string name="recording_delete">Delete</string>
 
     <!-- Score -->
@@ -241,6 +251,15 @@
     <string name="info_fx_delay_body">Echoes the sound after the set time. Feedback controls how many repeats ring out; ping-pong bounces each repeat between left and right.</string>
     <string name="info_fx_reverb_title">Reverb</string>
     <string name="info_fx_reverb_body">Adds room ambience around the sound. Size sets how large the space feels, Damping how quickly highs fade in the tail, Mix the wet level.</string>
+    <string name="sound_lfo_title">LFO</string>
+    <string name="sound_lfo_rate">Rate</string>
+    <string name="sound_lfo_vibrato">Vibrato</string>
+    <string name="sound_lfo_filter">Filter mod</string>
+    <string name="sound_lfo_tremolo">Tremolo</string>
+    <string name="info_lfo_title">LFO</string>
+    <string name="info_lfo_body">A slow wave that animates the sound. Vibrato wobbles the pitch (a MIDI mod wheel adds more on top), Filter mod sweeps the cutoff for wah-like motion, and Tremolo pulses the volume. All at 0 turns the LFO off.</string>
+    <string name="setup_bend_range">Pitch-bend range</string>
+    <string name="setup_bend_range_semis">±%1$d semitones</string>
 
     <!-- Perform tab quick-controls strip -->
     <string name="perform_quick_preset">Preset</string>

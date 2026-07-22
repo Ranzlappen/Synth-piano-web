@@ -44,6 +44,7 @@ private class FakeDjNative : DjNative {
         calls += "scratchTarget($deck,${frames.toLong()})"
     }
     override fun setVolume(deck: Int, volume: Float) { calls += "volume($deck,$volume)" }
+    override fun setFilter(deck: Int, v: Float) { calls += "filter($deck,$v)" }
     override fun setEq(deck: Int, lowDb: Float, midDb: Float, highDb: Float) {
         calls += "eq($deck,$lowDb,$midDb,$highDb)"
     }

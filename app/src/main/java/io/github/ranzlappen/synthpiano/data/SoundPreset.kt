@@ -7,6 +7,7 @@ import io.github.ranzlappen.synthpiano.audio.EnvelopeShape
 import io.github.ranzlappen.synthpiano.audio.EnvelopeVertex
 import io.github.ranzlappen.synthpiano.audio.FilterSettings
 import io.github.ranzlappen.synthpiano.audio.FxSettings
+import io.github.ranzlappen.synthpiano.audio.LfoSettings
 import io.github.ranzlappen.synthpiano.audio.ReverbSettings
 import io.github.ranzlappen.synthpiano.audio.VoiceShaping
 import io.github.ranzlappen.synthpiano.audio.Waveform
@@ -47,6 +48,12 @@ data class SoundPreset(
     val reverbWet: Float = 0f,
     val headroom: Float = 1f,
     val maxPolyphony: Int = 16,
+    // Engine-wide LFO. Depths default to 0 (bit-exact no-op) so pre-LFO
+    // preset JSON loads unchanged via ignoreUnknownKeys + defaults.
+    val lfoRateHz: Float = 5f,
+    val lfoVibratoSemis: Float = 0f,
+    val lfoFilterDepth: Float = 0f,
+    val lfoTremoloDepth: Float = 0f,
     /**
      * Multi-segment envelope shape captured by the interactive editor.
      * When null the preset is purely ADSR and falls back to the
@@ -89,6 +96,13 @@ data class SoundPreset(
             wet = delayWet, pingPong = delayPingPong,
         ),
         reverb = ReverbSettings(size = reverbSize, damp = reverbDamp, wet = reverbWet),
+    )
+
+    fun lfo(): LfoSettings = LfoSettings(
+        rateHz = lfoRateHz,
+        vibratoSemis = lfoVibratoSemis,
+        filterDepth = lfoFilterDepth,
+        tremoloDepth = lfoTremoloDepth,
     )
 
     companion object {
