@@ -17,11 +17,17 @@ import androidx.compose.ui.unit.dp
 import io.github.ranzlappen.synthpiano.R
 import io.github.ranzlappen.synthpiano.ui.components.GlassCard
 
-/** Compact track-metadata strip shown at the top of each deck. */
+/**
+ * Compact track-metadata strip shown at the top of each deck. When a tempo
+ * was detected at load, shows the *effective* BPM — the detected value
+ * scaled by the live pitch fader, like a CDJ readout.
+ */
 @Composable
 fun TrackInfoBar(
     title: String?,
     durationMs: Int,
+    bpm: Float? = null,
+    pitchPercent: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     GlassCard(
@@ -46,6 +52,13 @@ fun TrackInfoBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (bpm != null) {
+                Text(
+                    text = "%.1f BPM".format(bpm * (1f + pitchPercent / 100f)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
             Text(
                 text = formatTime(durationMs),
                 style = MaterialTheme.typography.labelMedium,

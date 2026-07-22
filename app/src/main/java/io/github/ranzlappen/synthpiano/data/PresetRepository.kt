@@ -82,6 +82,10 @@ class PresetRepository(private val prefs: PreferencesRepository) {
             reverbWet = fx.reverb.wet,
             headroom = synth.headroom.value,
             maxPolyphony = synth.maxPolyphony.value,
+            lfoRateHz = synth.lfo.value.rateHz,
+            lfoVibratoSemis = synth.lfo.value.vibratoSemis,
+            lfoFilterDepth = synth.lfo.value.filterDepth,
+            lfoTremoloDepth = synth.lfo.value.tremoloDepth,
             envelopeShape = if (shape.isCanonicalAdsr()) null else shape.vertices,
             envelopeSustainIndex = shape.sustainIndex,
             builtin = false,
@@ -107,6 +111,7 @@ class PresetRepository(private val prefs: PreferencesRepository) {
         synth.setHeadroom(preset.headroom)
         synth.setMaxPolyphony(preset.maxPolyphony)
         synth.setFx(preset.fx())
+        synth.setLfo(preset.lfo())
         prefs.setLastPresetName(preset.name)
         prefs.setWaveform(preset.waveform)
         prefs.setAdsr(preset.adsr())
@@ -118,6 +123,7 @@ class PresetRepository(private val prefs: PreferencesRepository) {
         prefs.setHeadroom(preset.headroom)
         prefs.setMaxPolyphony(preset.maxPolyphony)
         prefs.setFx(preset.fx())
+        prefs.setLfo(preset.lfo())
     }
 
     /** On launch: re-apply the previously selected preset, if any. */

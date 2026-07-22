@@ -57,6 +57,9 @@ fun Deck(
     onPitch: (Float) -> Unit,
     onVolume: (Float) -> Unit,
     onEq: (lowDb: Float, midDb: Float, highDb: Float) -> Unit,
+    onFilter: (Float) -> Unit,
+    onHotCue: (slot: Int) -> Unit,
+    onClearHotCue: (slot: Int) -> Unit,
     onLoopIn: () -> Unit,
     onLoopOut: () -> Unit,
     onLoopExit: () -> Unit,
@@ -78,6 +81,8 @@ fun Deck(
                     title = state.error?.let { stringResource(R.string.dj_load_failed, it) }
                         ?: state.title,
                     durationMs = state.durationMs,
+                    bpm = state.bpm,
+                    pitchPercent = state.pitchPercent,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onLoad) {
@@ -158,7 +163,17 @@ fun Deck(
                         lowDb = state.eqLowDb,
                         midDb = state.eqMidDb,
                         highDb = state.eqHighDb,
+                        filter = state.filter,
                         onEq = onEq,
+                        onFilter = onFilter,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    HotCueRow(
+                        hotCues = state.hotCues,
+                        enabled = state.isPrepared,
+                        onHotCue = onHotCue,
+                        onClearHotCue = onClearHotCue,
                         modifier = Modifier.fillMaxWidth(),
                     )
 

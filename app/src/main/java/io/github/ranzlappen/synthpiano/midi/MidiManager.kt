@@ -13,6 +13,7 @@ import io.github.ranzlappen.synthpiano.audio.SynthController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.pow
 
 /**
  * Connects to any USB MIDI device exposed via android.media.midi and
@@ -102,9 +103,23 @@ private class SynthMidiReceiver(private val synth: SynthController) : MidiReceiv
 
         override fun onControlChange(channel: Int, controller: Int, value: Int) {
             when (controller) {
+                1 -> synth.setModWheel(value / 127f, NoteSource.MIDI)
+                7 -> synth.setMasterAmp(value / 127f)
                 11 -> synth.setExpression(value / 127f, NoteSource.MIDI)
                 64 -> synth.setSustainPedal(value >= 64, NoteSource.MIDI)
-                123 -> synth.allNotesOff()
+                // CC#71/74 are the GM2 "sound controller" pair most hardware
+                // maps to its filter knobs: 74 = cutoff (brightness),
+                // 71 = resonance (timbre). Cutoff follows the Sound tab's
+                // log taper so a hardware knob and the on-screen slider
+                // travel the same curve.
+                71 -> synth.setFilter(synth.filter.value.cutoffHz, value / 127f)
+                74 -> {
+                    val hz = 50f * (18_000f / 50f).pow(value / 127f)
+                    synth.setFilter(hz, synth.filter.value.resonance)
+                }
+                // 120 = All Sound Off, 123 = All Notes Off. The engine has a
+                // single panic path, which is the right behavior for both.
+                120, 123 -> synth.allNotesOff()
                 // Other CCs are ignored at the engine layer today.
             }
         }
@@ -114,7 +129,7 @@ private class SynthMidiReceiver(private val synth: SynthController) : MidiReceiv
         }
 
         override fun onPitchBend(channel: Int, bend14: Int) {
-            synth.setPitchBend((bend14 - 8192) / 8192f)
+            synth.setPitchBend((bend14 - 8192) / 8192f, NoteSource.MIDI)
         }
     })
 

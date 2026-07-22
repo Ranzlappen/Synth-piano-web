@@ -96,9 +96,9 @@ class WavRecorder(private val synth: SynthController) {
 
     /**
      * Share one or more recording files via the system share sheet. When
-     * called with both the WAV and its sibling JSON score, the chooser
+     * called with both the WAV and its sibling `.mid` score, the chooser
      * attaches both so the user can save them anywhere — useful since
-     * `<filesDir>/recordings/` is otherwise inaccessible from a file
+     * the recordings directory is otherwise awkward to reach from a file
      * manager.
      */
     fun shareFiles(ctx: Context, paths: List<String>) {
@@ -127,6 +127,7 @@ class WavRecorder(private val synth: SynthController) {
 
     private fun mimeFor(file: File): String = when (file.extension.lowercase(Locale.US)) {
         "wav" -> "audio/wav"
+        "mid", "midi" -> "audio/midi"
         "json" -> "application/json"
         else -> "*/*"
     }

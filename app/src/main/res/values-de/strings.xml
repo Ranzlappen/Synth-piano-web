@@ -60,6 +60,14 @@
     <string name="recording_now">REC</string>
     <string name="recordings_section">Aufnahmen</string>
     <string name="recordings_empty">Noch keine Aufnahmen</string>
+    <string name="recording_play_on_deck">Auf DJ-Deck abspielen</string>
+    <string name="recording_deck_a">Auf Deck A abspielen</string>
+    <string name="recording_deck_b">Auf Deck B abspielen</string>
+    <string name="recording_sent_to_deck">Wird auf Deck %1$s geladen — siehe DJ-Tab</string>
+    <string name="recording_rename_title">Aufnahme umbenennen</string>
+    <string name="recording_rename_failed">Umbenennen fehlgeschlagen — Name vergeben oder ungültig</string>
+    <string name="recording_delete_title">Aufnahme löschen</string>
+    <string name="recording_delete_confirm">\"%1$s\" löschen? Die MIDI-Datei wird ebenfalls entfernt.</string>
     <string name="recording_delete">Löschen</string>
 
     <!-- Score -->
@@ -282,6 +290,8 @@
     <string name="dj_eq_low">LOW</string>
     <string name="dj_eq_mid">MID</string>
     <string name="dj_eq_high">HI</string>
+    <string name="dj_filter">FILT</string>
+    <string name="dj_hot_cue">Hot-Cue %1$d</string>
     <string name="dj_loop_in">IN</string>
     <string name="dj_loop_out">LOOP</string>
     <string name="dj_loop_exit">EXIT</string>
@@ -307,6 +317,15 @@
     <string name="info_fx_delay_body">Wiederholt den Klang nach der eingestellten Zeit als Echo. Feedback bestimmt, wie viele Wiederholungen ausklingen; Ping-Pong lässt jedes Echo zwischen links und rechts springen.</string>
     <string name="info_fx_reverb_title">Hall</string>
     <string name="info_fx_reverb_body">Legt Raumklang um den Sound. Größe bestimmt, wie groß der Raum wirkt, Dämpfung, wie schnell Höhen in der Hallfahne verklingen, Mix den Effektanteil.</string>
+    <string name="sound_lfo_title">LFO</string>
+    <string name="sound_lfo_rate">Rate</string>
+    <string name="sound_lfo_vibrato">Vibrato</string>
+    <string name="sound_lfo_filter">Filter-Mod</string>
+    <string name="sound_lfo_tremolo">Tremolo</string>
+    <string name="info_lfo_title">LFO</string>
+    <string name="info_lfo_body">Eine langsame Welle, die den Klang belebt. Vibrato lässt die Tonhöhe schwingen (ein MIDI-Modulationsrad fügt mehr hinzu), Filter-Mod schwenkt die Filterfrequenz für Wah-artige Bewegung, Tremolo pulsiert die Lautstärke. Alles auf 0 schaltet den LFO aus.</string>
+    <string name="setup_bend_range">Pitch-Bend-Bereich</string>
+    <string name="setup_bend_range_semis">±%1$d Halbtöne</string>
     <string name="perform_quick_preset">Preset</string>
     <string name="perform_quick_octave_down">Oktave runter</string>
     <string name="perform_quick_octave_up">Oktave hoch</string>

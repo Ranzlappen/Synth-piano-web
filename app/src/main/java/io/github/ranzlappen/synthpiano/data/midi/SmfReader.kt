@@ -160,6 +160,16 @@ object SmfReader {
                     // Expression (CC#11).
                     controls += ControlEvent(absTick, channel, ControlKind.EXPRESSION, data2 and 0x7F)
                 }
+                statusNibble == 0xB0 && data1 == 1 -> {
+                    // Mod wheel (CC#1).
+                    controls += ControlEvent(absTick, channel, ControlKind.MOD_WHEEL, data2 and 0x7F)
+                }
+                statusNibble == 0xE0 -> {
+                    // Pitch bend. Keep the coarse MSB only (data2); the LSB is
+                    // below audible resolution for ±2-semitone ranges and
+                    // dropping it keeps ControlEvent's 0..127 model uniform.
+                    controls += ControlEvent(absTick, channel, ControlKind.PITCH_BEND, data2 and 0x7F)
+                }
                 statusNibble == 0xD0 -> {
                     // Channel Pressure (aftertouch). Value lives in data1.
                     controls += ControlEvent(absTick, channel, ControlKind.CHANNEL_PRESSURE, data1 and 0x7F)

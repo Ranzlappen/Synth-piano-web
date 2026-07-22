@@ -30,8 +30,9 @@ const val EQ_MIN_DB = -26f
 const val EQ_MAX_DB = 6f
 
 /**
- * Per-deck 3-band EQ as a row of rotary knobs (LOW / MID / HI). Vertical
- * drag adjusts gain, double-tap resets a band to 0 dB — the standard DJ
+ * Per-deck mixer knobs: 3-band EQ (LOW / MID / HI) plus the one-knob DJ
+ * filter (FILT: left = low-pass, right = high-pass, center = off).
+ * Vertical drag adjusts, double-tap resets to neutral — the standard DJ
  * mixer interaction.
  */
 @Composable
@@ -39,7 +40,9 @@ fun EqKnobs(
     lowDb: Float,
     midDb: Float,
     highDb: Float,
+    filter: Float,
     onEq: (lowDb: Float, midDb: Float, highDb: Float) -> Unit,
+    onFilter: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -50,6 +53,17 @@ fun EqKnobs(
         EqKnob(stringResource(R.string.dj_eq_low), lowDb) { onEq(it, midDb, highDb) }
         EqKnob(stringResource(R.string.dj_eq_mid), midDb) { onEq(lowDb, it, highDb) }
         EqKnob(stringResource(R.string.dj_eq_high), highDb) { onEq(lowDb, midDb, it) }
+        RotaryKnob(
+            label = stringResource(R.string.dj_filter),
+            value = filter,
+            min = -1f,
+            max = 1f,
+            // Match the engine's bypass dead zone so "off" reads as neutral.
+            neutral = filter > -0.03f && filter < 0.03f,
+            dragScale = 0.012f,
+            accent = MaterialTheme.colorScheme.tertiary,
+            onChange = onFilter,
+        )
     }
 }
 
@@ -59,12 +73,34 @@ private fun EqKnob(
     valueDb: Float,
     onChange: (Float) -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val neutral = MaterialTheme.colorScheme.onSurfaceVariant
-    val track = Color.White.copy(alpha = 0.18f)
-    val active = if (valueDb == 0f) neutral else accent
+    RotaryKnob(
+        label = label,
+        value = valueDb,
+        min = EQ_MIN_DB,
+        max = EQ_MAX_DB,
+        neutral = valueDb == 0f,
+        dragScale = 0.16f,
+        accent = MaterialTheme.colorScheme.primary,
+        onChange = onChange,
+    )
+}
 
-    val valueRef = rememberUpdatedState(valueDb)
+@Composable
+private fun RotaryKnob(
+    label: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    neutral: Boolean,
+    dragScale: Float,
+    accent: Color,
+    onChange: (Float) -> Unit,
+) {
+    val neutralColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val track = Color.White.copy(alpha = 0.18f)
+    val active = if (neutral) neutralColor else accent
+
+    val valueRef = rememberUpdatedState(value)
     val onChangeRef = rememberUpdatedState(onChange)
 
     Column(
@@ -80,9 +116,9 @@ private fun EqKnob(
                 .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        // 100 px of vertical travel spans ~half the range.
-                        val next = (valueRef.value - drag.y * 0.16f)
-                            .coerceIn(EQ_MIN_DB, EQ_MAX_DB)
+                        // dragScale converts px of vertical travel to value.
+                        val next = (valueRef.value - drag.y * dragScale)
+                            .coerceIn(min, max)
                         onChangeRef.value(next)
                     }
                 },
@@ -99,7 +135,7 @@ private fun EqKnob(
                 useCenter = false,
                 style = Stroke(width = 4f),
             )
-            val frac = (valueRef.value - EQ_MIN_DB) / (EQ_MAX_DB - EQ_MIN_DB)
+            val frac = (valueRef.value - min) / (max - min)
             drawArc(
                 color = active,
                 startAngle = startDeg,
@@ -118,7 +154,7 @@ private fun EqKnob(
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = neutral,
+            color = neutralColor,
         )
     }
 }

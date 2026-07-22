@@ -57,9 +57,13 @@ class NativeSynth {
     fun setChannelPressure(value: Float) =
         nativePostChannelPressure(handle, value.coerceIn(0f, 1f))
 
-    /** Pitch-bend wheel in [-1, 1]; the engine maps full deflection to ±2 semitones. */
+    /** Pitch-bend wheel in [-1, 1]; full deflection spans [setPitchBendRange] semitones. */
     fun postPitchBend(value: Float) =
         nativePostPitchBend(handle, value.coerceIn(-1f, 1f))
+
+    /** Mod wheel (CC#1) in [0, 1]; adds LFO vibrato on top of the slider depth. */
+    fun postModWheel(value: Float) =
+        nativePostModWheel(handle, value.coerceIn(0f, 1f))
 
     fun setWaveform(w: Waveform) = nativeSetWaveform(handle, w.ordinal)
 
@@ -87,6 +91,25 @@ class NativeSynth {
 
     fun setVelocitySensitivity(v: Float) =
         nativeSetVelocitySensitivity(handle, v.coerceIn(0f, 1f))
+
+    /**
+     * Engine-wide sine LFO. [rateHz] 0.05..20; [vibratoSemis] pitch depth in
+     * semitones 0..1; [filterDepth] 0..1 sweeps the cutoff ±2 octaves;
+     * [tremoloDepth] 0..1 dips the gain to (1 - depth). All depths at 0 make
+     * the LFO a bit-exact no-op.
+     */
+    fun setLfo(rateHz: Float, vibratoSemis: Float, filterDepth: Float, tremoloDepth: Float) =
+        nativeSetLfo(
+            handle,
+            rateHz.coerceIn(0.05f, 20f),
+            vibratoSemis.coerceIn(0f, 1f),
+            filterDepth.coerceIn(0f, 1f),
+            tremoloDepth.coerceIn(0f, 1f),
+        )
+
+    /** Pitch-bend wheel range in semitones, 1..24. Default 2. */
+    fun setPitchBendRange(semis: Float) =
+        nativeSetPitchBendRange(handle, semis.coerceIn(1f, 24f))
 
     fun setGlideSec(s: Float) =
         nativeSetGlideSec(handle, s.coerceIn(0f, 0.5f))
@@ -187,6 +210,7 @@ class NativeSynth {
     private external fun nativePostExpression(handle: Long, value: Float)
     private external fun nativePostChannelPressure(handle: Long, value: Float)
     private external fun nativePostPitchBend(handle: Long, value: Float)
+    private external fun nativePostModWheel(handle: Long, value: Float)
 
     private external fun nativeSetWaveform(handle: Long, type: Int)
     private external fun nativeSetAdsr(
@@ -199,6 +223,10 @@ class NativeSynth {
     private external fun nativeSetFilter(handle: Long, cutoffHz: Float, resonance: Float)
     private external fun nativeSetVelocitySensitivity(handle: Long, v: Float)
     private external fun nativeSetGlideSec(handle: Long, s: Float)
+    private external fun nativeSetLfo(
+        handle: Long, rateHz: Float, vibratoSemis: Float, filterDepth: Float, tremoloDepth: Float
+    )
+    private external fun nativeSetPitchBendRange(handle: Long, semis: Float)
     private external fun nativeSetDrive(handle: Long, d: Float)
     private external fun nativeSetStereoSpread(handle: Long, s: Float)
     private external fun nativeSetChorus(handle: Long, rateHz: Float, depth: Float, wet: Float)

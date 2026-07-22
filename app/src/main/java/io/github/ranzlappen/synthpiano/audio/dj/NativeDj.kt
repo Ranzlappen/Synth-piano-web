@@ -21,6 +21,8 @@ interface DjNative {
     fun setScratchTarget(deck: Int, frames: Double)
     fun setVolume(deck: Int, volume: Float)
     fun setEq(deck: Int, lowDb: Float, midDb: Float, highDb: Float)
+    /** One-knob DJ filter: -1 = full low-pass, 0 = off, +1 = full high-pass. */
+    fun setFilter(deck: Int, v: Float)
     fun setLoop(deck: Int, startFrame: Long, endFrame: Long, on: Boolean)
     fun setCrossfader(x: Float)
     fun setMaster(m: Float)
@@ -90,6 +92,9 @@ class NativeDj : DjNative {
         lowDb.coerceIn(-26f, 6f), midDb.coerceIn(-26f, 6f), highDb.coerceIn(-26f, 6f),
     )
 
+    override fun setFilter(deck: Int, v: Float) =
+        nativeSetFilter(handle, deck, v.coerceIn(-1f, 1f))
+
     override fun setLoop(deck: Int, startFrame: Long, endFrame: Long, on: Boolean) =
         nativeSetLoop(handle, deck, startFrame, endFrame, on)
 
@@ -127,6 +132,7 @@ class NativeDj : DjNative {
     private external fun nativeSetEq(
         handle: Long, deck: Int, lowDb: Float, midDb: Float, highDb: Float
     )
+    private external fun nativeSetFilter(handle: Long, deck: Int, v: Float)
     private external fun nativeSetLoop(
         handle: Long, deck: Int, startFrame: Long, endFrame: Long, on: Boolean
     )

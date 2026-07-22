@@ -155,6 +155,13 @@ bool SynthEngine::postPitchBend(float value) {
     return tryPost(e);
 }
 
+bool SynthEngine::postModWheel(float value) {
+    NoteEvent e{};
+    e.kind = NoteEvent::Kind::ModWheel;
+    e.velocity = value;
+    return tryPost(e);
+}
+
 void SynthEngine::drainEvents() {
     const int32_t r = readIdx_.load(std::memory_order_relaxed);
     const int32_t w = writeIdx_.load(std::memory_order_acquire);
@@ -276,6 +283,13 @@ void SynthEngine::applyEvent(const NoteEvent& e) {
             mod_.pitchBend.store(v, std::memory_order_relaxed);
             break;
         }
+        case NoteEvent::Kind::ModWheel: {
+            float v = e.velocity;
+            if (v < 0.0f) v = 0.0f;
+            if (v > 1.0f) v = 1.0f;
+            modWheel_ = v;
+            break;
+        }
     }
 }
 
@@ -295,6 +309,40 @@ oboe::DataCallbackResult SynthEngine::onAudioReady(oboe::AudioStream* /*stream*/
     std::memset(scratchR, 0, sizeof(float) * numFrames);
 
     drainEvents();
+
+    // Per-block modulation. The bend wheel becomes a frequency multiplier
+    // here (range is user-configurable), and the engine-wide LFO advances
+    // once per block — smooth enough for sub-20 Hz modulation at typical
+    // burst sizes (2-10 ms) without per-sample trig in every voice.
+    const float bendRange = bendRangeSemis_.load(std::memory_order_relaxed);
+    const float bend = mod_.pitchBend.load(std::memory_order_relaxed);
+    mod_.pitchBendMult = std::exp2(bend * bendRange / 12.0f);
+
+    // The mod wheel (CC#1) adds up to this much vibrato on top of the
+    // slider-set depth, matching hardware-synth convention.
+    constexpr float kModWheelVibratoSemis = 0.6f;
+    const float vibratoSemis =
+        lfoVibratoSemis_.load(std::memory_order_relaxed) + modWheel_ * kModWheelVibratoSemis;
+    const float filterDepth = lfoFilterDepth_.load(std::memory_order_relaxed);
+    const float tremoloDepth = lfoTremoloDepth_.load(std::memory_order_relaxed);
+    if (vibratoSemis > 1e-4f || filterDepth > 1e-4f || tremoloDepth > 1e-4f) {
+        const float sr = static_cast<float>(sampleRate_.load(std::memory_order_relaxed));
+        const float rate = lfoRateHz_.load(std::memory_order_relaxed);
+        lfoPhase_ += rate * static_cast<float>(numFrames) / (sr > 0.0f ? sr : 48000.0f);
+        lfoPhase_ -= std::floor(lfoPhase_);
+        constexpr float kTwoPi = 6.28318530717958647692f;
+        const float lfoVal = std::sin(kTwoPi * lfoPhase_);
+        mod_.lfoPitchMult = std::exp2(lfoVal * vibratoSemis / 12.0f);
+        // Full filter depth sweeps the cutoff ±2 octaves around its set point.
+        mod_.lfoCutoffMult = std::exp2(lfoVal * filterDepth * 2.0f);
+        // Tremolo dips from unity down to (1 - depth) and back.
+        mod_.lfoAmpGain = 1.0f - tremoloDepth * 0.5f * (1.0f - lfoVal);
+    } else {
+        lfoPhase_ = 0.0f;  // restart at a zero-crossing when re-enabled
+        mod_.lfoPitchMult = 1.0f;
+        mod_.lfoCutoffMult = 1.0f;
+        mod_.lfoAmpGain = 1.0f;
+    }
 
     int32_t activeVoices = 0;
     for (auto& v : voices_) {

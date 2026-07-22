@@ -79,6 +79,25 @@ Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativePostPitchBend(JNIEn
 }
 
 JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativePostModWheel(JNIEnv*, jobject,
+                                                                           jlong h, jfloat v) {
+    if (auto* e = asEngine(h)) e->postModWheel(v);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetLfo(JNIEnv*, jobject, jlong h,
+                                                                     jfloat rateHz, jfloat vibratoSemis,
+                                                                     jfloat filterDepth, jfloat tremoloDepth) {
+    if (auto* e = asEngine(h)) e->setLfo(rateHz, vibratoSemis, filterDepth, tremoloDepth);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetPitchBendRange(JNIEnv*, jobject,
+                                                                                jlong h, jfloat semis) {
+    if (auto* e = asEngine(h)) e->setPitchBendRange(semis);
+}
+
+JNIEXPORT void JNICALL
 Java_io_github_ranzlappen_synthpiano_audio_NativeSynth_nativeSetWaveform(JNIEnv*, jobject, jlong h,
                                                                           jint wf) {
     if (auto* e = asEngine(h)) e->setWaveform(static_cast<Waveform>(wf));

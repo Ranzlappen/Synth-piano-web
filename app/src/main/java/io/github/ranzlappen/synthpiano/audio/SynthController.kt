@@ -73,6 +73,12 @@ class SynthController(private val engine: NativeSynth) {
     private val _drive = MutableStateFlow(0f)
     val drive: StateFlow<Float> = _drive.asStateFlow()
 
+    private val _lfo = MutableStateFlow(LfoSettings())
+    val lfo: StateFlow<LfoSettings> = _lfo.asStateFlow()
+
+    private val _pitchBendRange = MutableStateFlow(2f)
+    val pitchBendRange: StateFlow<Float> = _pitchBendRange.asStateFlow()
+
     private val _fx = MutableStateFlow(FxSettings())
     val fx: StateFlow<FxSettings> = _fx.asStateFlow()
 
@@ -127,8 +133,14 @@ class SynthController(private val engine: NativeSynth) {
             engine.setHeadroom(_headroom.value)
             engine.setMaxPolyphony(_maxPolyphony.value)
             engine.setDrive(_drive.value)
+            pushLfoToEngine(_lfo.value)
+            engine.setPitchBendRange(_pitchBendRange.value)
             pushFxToEngine(_fx.value)
         }
+    }
+
+    private fun pushLfoToEngine(lfo: LfoSettings) {
+        engine.setLfo(lfo.rateHz, lfo.vibratoSemis, lfo.filterDepth, lfo.tremoloDepth)
     }
 
     private fun pushFxToEngine(fx: FxSettings) {
@@ -159,6 +171,7 @@ class SynthController(private val engine: NativeSynth) {
         engine.setExpression(1f)
         engine.setChannelPressure(0f)
         engine.postPitchBend(0f)
+        engine.postModWheel(0f)
         engine.stop()
         _heldNotes.value = emptySet()
         _heldBySource.value = emptyMap()
@@ -202,6 +215,7 @@ class SynthController(private val engine: NativeSynth) {
         engine.setExpression(1f)
         engine.setChannelPressure(0f)
         engine.postPitchBend(0f)
+        engine.postModWheel(0f)
         _heldNotes.value = emptySet()
         _heldBySource.value = emptyMap()
     }
@@ -235,12 +249,29 @@ class SynthController(private val engine: NativeSynth) {
 
     /**
      * Pitch-bend wheel in [-1, 1] (14-bit MIDI value re-centered on 0).
-     * Routed through the engine's event ring; full deflection is ±2
-     * semitones. Not captured on [controlEvents] in v1 — [ControlKind]
-     * has no pitch-bend member yet, so recordings don't persist bends.
+     * Routed through the engine's event ring; full deflection spans
+     * [pitchBendRange] semitones. Captured on [controlEvents] with the
+     * value re-mapped to [0, 1] (0.5 = center) so the SMF recorder can
+     * persist bends into the score.
      */
-    fun setPitchBend(value: Float) {
-        engine.postPitchBend(value.coerceIn(-1f, 1f))
+    fun setPitchBend(value: Float, source: NoteSource = NoteSource.TOUCH) {
+        val safe = value.coerceIn(-1f, 1f)
+        engine.postPitchBend(safe)
+        _controlEvents.tryEmit(
+            ControlCaptureEvent(ControlKind.PITCH_BEND, (safe + 1f) * 0.5f, source, System.nanoTime()),
+        )
+    }
+
+    /**
+     * Mod wheel (CC#1) in [0, 1]. Adds LFO vibrato on top of the
+     * slider-configured depth; captured for the SMF recorder.
+     */
+    fun setModWheel(value: Float, source: NoteSource = NoteSource.TOUCH) {
+        val safe = value.coerceIn(0f, 1f)
+        engine.postModWheel(safe)
+        _controlEvents.tryEmit(
+            ControlCaptureEvent(ControlKind.MOD_WHEEL, safe, source, System.nanoTime()),
+        )
     }
 
     /** Channel aftertouch (status 0xD0) in [0, 1]. */
@@ -353,6 +384,20 @@ class SynthController(private val engine: NativeSynth) {
         engine.setDrive(safe)
     }
 
+    /** Replace the engine-wide LFO settings (rate + per-target depths). */
+    fun setLfo(lfo: LfoSettings) {
+        val safe = lfo.sanitized()
+        _lfo.value = safe
+        pushLfoToEngine(safe)
+    }
+
+    /** Pitch-bend wheel range in semitones, 1..24. */
+    fun setPitchBendRange(semis: Float) {
+        val safe = semis.coerceIn(1f, 24f)
+        _pitchBendRange.value = safe
+        engine.setPitchBendRange(safe)
+    }
+
     /** Replace the whole FX-bus state (spread + chorus + delay + reverb). */
     fun setFx(fx: FxSettings) {
         val safe = fx.sanitized()
@@ -387,6 +432,25 @@ data class VoiceShaping(
     val velocitySensitivity: Float = 1f,
     val glideSec: Float = 0f,
 )
+
+/**
+ * Engine-wide LFO settings. One sine LFO with independent per-target
+ * depths; all depths at 0 make it a bit-exact no-op, so pre-LFO presets
+ * sound identical.
+ */
+data class LfoSettings(
+    val rateHz: Float = 5f,
+    val vibratoSemis: Float = 0f,   // pitch depth in semitones, 0..1
+    val filterDepth: Float = 0f,    // 0..1 → ±2 octaves of cutoff sweep
+    val tremoloDepth: Float = 0f,   // 0..1 → gain dips to (1 - depth)
+) {
+    fun sanitized() = LfoSettings(
+        rateHz = rateHz.coerceIn(0.05f, 20f),
+        vibratoSemis = vibratoSemis.coerceIn(0f, 1f),
+        filterDepth = filterDepth.coerceIn(0f, 1f),
+        tremoloDepth = tremoloDepth.coerceIn(0f, 1f),
+    )
+}
 
 /** Master-bus chorus settings. Wet 0 = bypass. */
 data class ChorusSettings(

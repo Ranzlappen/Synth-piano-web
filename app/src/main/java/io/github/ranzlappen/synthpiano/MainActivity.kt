@@ -74,6 +74,8 @@ class MainActivity : AppCompatActivity() {
             synth.setHeadroom(app.prefs.headroom.first())
             synth.setMaxPolyphony(app.prefs.maxPolyphony.first())
             synth.setFx(app.prefs.fx.first())
+            synth.setLfo(app.prefs.lfo.first())
+            synth.setPitchBendRange(app.prefs.pitchBendRange.first())
         }
 
         setContent {

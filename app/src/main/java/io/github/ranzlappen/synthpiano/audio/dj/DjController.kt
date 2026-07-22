@@ -65,6 +65,15 @@ class DjDeckUiState {
     var eqMidDb: Float by mutableFloatStateOf(0f)
     var eqHighDb: Float by mutableFloatStateOf(0f)
 
+    /** One-knob DJ filter: -1 = full low-pass, 0 = off, +1 = full high-pass. */
+    var filter: Float by mutableFloatStateOf(0f)
+
+    /** Hot-cue points in track ms; null = slot unset. */
+    var hotCues: List<Int?> by mutableStateOf(List(HOT_CUE_SLOTS) { null })
+
+    /** Detected track tempo in BPM at 0% pitch; null when unknown. */
+    var bpm: Float? by mutableStateOf(null)
+
     var loopStartMs: Int by mutableIntStateOf(0)
     var loopEndMs: Int by mutableIntStateOf(0)
     var loopOn: Boolean by mutableStateOf(false)
@@ -130,6 +139,8 @@ class DjController(
         state.cueMs = 0
         state.loopOn = false
         state.waveform = null
+        state.hotCues = List(HOT_CUE_SLOTS) { null }
+        state.bpm = null
         state.loadProgress = 0f
         state.title = displayName ?: queryDisplayName(uri) ?: uri.lastPathSegment
 
@@ -148,6 +159,7 @@ class DjController(
                             .toInt()
                             .coerceIn(1, TrackDecoder.OVERVIEW_BUCKETS)
                     state.truncated = result.truncated
+                    state.bpm = result.bpm
                     state.error = null
                     state.isPrepared = true
                     state.loadProgress = null
@@ -228,6 +240,35 @@ class DjController(
         state.eqMidDb = midDb
         state.eqHighDb = highDb
         native.setEq(id.ordinal, lowDb, midDb, highDb)
+    }
+
+    /** One-knob DJ filter: -1 = full low-pass, 0 = off, +1 = full high-pass. */
+    fun setFilter(id: DeckId, v: Float) {
+        val state = state(id)
+        state.filter = v.coerceIn(-1f, 1f)
+        native.setFilter(id.ordinal, state.filter)
+    }
+
+    /**
+     * Hot cue, CDJ semantics: tapping an empty slot stores the current
+     * position; tapping a set slot jumps there (keeping play/pause state).
+     */
+    fun hotCue(id: DeckId, slot: Int) {
+        val state = state(id)
+        if (!state.isPrepared || slot !in 0 until HOT_CUE_SLOTS) return
+        val existing = state.hotCues[slot]
+        if (existing == null) {
+            state.hotCues = state.hotCues.toMutableList().also { it[slot] = state.positionMs }
+        } else {
+            seekMs(id, existing)
+        }
+    }
+
+    /** Long-press: clear a stored hot cue. */
+    fun clearHotCue(id: DeckId, slot: Int) {
+        val state = state(id)
+        if (slot !in 0 until HOT_CUE_SLOTS) return
+        state.hotCues = state.hotCues.toMutableList().also { it[slot] = null }
     }
 
     /** Set the loop-in point at the playhead; the loop arms on [loopOut]. */
@@ -375,5 +416,8 @@ class DjController(
     companion object {
         /** Track-ms per platter revolution: 33⅓ rpm vinyl (1.8 s/rev). */
         const val MS_PER_REVOLUTION: Float = 1800f
+
+        /** Hot-cue slots per deck. */
+        const val HOT_CUE_SLOTS: Int = 3
     }
 }

@@ -23,6 +23,8 @@ sealed interface DecodeResult {
         val waveform: FloatArray,
         val framesPerBucket: Long,
         val truncated: Boolean,
+        /** Detected tempo at 0% pitch; null when no clear pulse was found. */
+        val bpm: Float?,
     ) : DecodeResult
 
     data class Failure(val message: String) : DecodeResult
@@ -99,6 +101,7 @@ object TrackDecoder {
 
             val waveform = FloatArray(2 * OVERVIEW_BUCKETS)
             val framesPerBucket = max(1L, estimatedFrames / OVERVIEW_BUCKETS)
+            var bpmEstimator = BpmEstimator(sampleRate)
             var framesAppended = 0L
             var truncated = false
             var inputDone = false
@@ -136,6 +139,7 @@ object TrackDecoder {
                             // buffer with the codec's actual output shape.
                             sampleRate = newSr
                             channels = newCh
+                            bpmEstimator = BpmEstimator(sampleRate)
                             if (!native.beginLoad(deck, sampleRate, channels, estimatedFrames)) {
                                 return@withContext DecodeResult.Failure(
                                     "could not allocate track buffer",
@@ -162,6 +166,7 @@ object TrackDecoder {
                                     waveform, shorts, frames, channels,
                                     framesAppended, framesPerBucket,
                                 )
+                                bpmEstimator.feed(shorts, frames, channels)
                                 framesAppended += frames
                                 onProgress(
                                     (framesAppended.toFloat() / estimatedFrames).coerceIn(0f, 1f),
@@ -191,6 +196,7 @@ object TrackDecoder {
                 waveform = waveform,
                 framesPerBucket = framesPerBucket,
                 truncated = truncated,
+                bpm = bpmEstimator.estimate(),
             )
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t

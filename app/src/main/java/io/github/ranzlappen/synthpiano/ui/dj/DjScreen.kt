@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -105,6 +106,13 @@ fun DjScreen(
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
 
+        // The mixer column yields width to the decks on narrow screens —
+        // a fixed 200 dp starved the decks below ~720 dp of window width.
+        val centerWidth = when {
+            LocalConfiguration.current.screenWidthDp >= 840 -> 200.dp
+            LocalConfiguration.current.screenWidthDp >= 720 -> 172.dp
+            else -> 148.dp
+        }
         DjCenterColumn(
             crossfader = dj.crossfader,
             onCrossfader = { dj.crossfader = it },
@@ -112,7 +120,7 @@ fun DjScreen(
             onMaster = { dj.master = it },
             masterPeak = dj.masterPeakLevel,
             onOpenLibrary = { sheetOpen = true },
-            modifier = Modifier.width(200.dp).fillMaxHeight(),
+            modifier = Modifier.width(centerWidth).fillMaxHeight(),
         )
 
         DeckSide(
@@ -161,6 +169,9 @@ private fun DeckSide(
         onPitch = { dj.setPitchPercent(id, it) },
         onVolume = { dj.setVolume(id, it) },
         onEq = { low, mid, high -> dj.setEq(id, low, mid, high) },
+        onFilter = { dj.setFilter(id, it) },
+        onHotCue = { dj.hotCue(id, it) },
+        onClearHotCue = { dj.clearHotCue(id, it) },
         onLoopIn = { dj.loopIn(id) },
         onLoopOut = { dj.loopOut(id) },
         onLoopExit = { dj.loopExit(id) },

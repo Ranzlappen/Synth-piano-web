@@ -103,6 +103,9 @@ object SmfWriter {
                 // second data byte is ignored by SMF readers but we pass 0
                 // for cleanliness.
                 ControlKind.CHANNEL_PRESSURE -> Midi1SimpleMessage(0xD0 or ch, value, 0)
+                ControlKind.MOD_WHEEL -> Midi1SimpleMessage(0xB0 or ch, 1, value)
+                // Coarse bend: LSB 0, MSB = stored value (64 = center).
+                ControlKind.PITCH_BEND -> Midi1SimpleMessage(0xE0 or ch, 0, value)
             }
             out += TimedEvent(c.tick.coerceAtLeast(0), PRIO_OTHER, msg)
         }

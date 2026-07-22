@@ -90,6 +90,16 @@ class MidiScorePlayer(
                             value = ev.value / 127f,
                             source = NoteSource.SCORE,
                         )
+                        // Piecewise map keeps the three anchor points exact:
+                        // 0 → -1, 64 → 0 (center), 127 → +1.
+                        EventKind.Bend -> synth.setPitchBend(
+                            value = if (ev.value <= 64) (ev.value - 64) / 64f else (ev.value - 64) / 63f,
+                            source = NoteSource.SCORE,
+                        )
+                        EventKind.ModWheel -> synth.setModWheel(
+                            value = ev.value / 127f,
+                            source = NoteSource.SCORE,
+                        )
                     }
                     _currentTick.value = ev.tick
                 }
@@ -102,6 +112,8 @@ class MidiScorePlayer(
                 synth.setSustainPedal(false, NoteSource.SCORE)
                 synth.setExpression(1f, NoteSource.SCORE)
                 synth.setChannelPressure(0f, NoteSource.SCORE)
+                synth.setPitchBend(0f, NoteSource.SCORE)
+                synth.setModWheel(0f, NoteSource.SCORE)
             }
         }
     }
@@ -113,13 +125,15 @@ class MidiScorePlayer(
         synth.setSustainPedal(false, NoteSource.SCORE)
         synth.setExpression(1f, NoteSource.SCORE)
         synth.setChannelPressure(0f, NoteSource.SCORE)
+        synth.setPitchBend(0f, NoteSource.SCORE)
+        synth.setModWheel(0f, NoteSource.SCORE)
         _currentTick.value = -1
         _isPlaying.value = false
     }
 
     // ────────────────────────────────────────────────────────────────────
 
-    private enum class EventKind { NoteOn, NoteOff, Sustain, Expression, Pressure }
+    private enum class EventKind { NoteOn, NoteOff, Sustain, Expression, Pressure, Bend, ModWheel }
 
     private data class TimedEvent(
         val tick: Int,
@@ -153,6 +167,8 @@ class MidiScorePlayer(
                 ControlKind.SUSTAIN -> EventKind.Sustain
                 ControlKind.EXPRESSION -> EventKind.Expression
                 ControlKind.CHANNEL_PRESSURE -> EventKind.Pressure
+                ControlKind.PITCH_BEND -> EventKind.Bend
+                ControlKind.MOD_WHEEL -> EventKind.ModWheel
             }
             out += TimedEvent(
                 tick = c.tick.coerceAtLeast(0),
@@ -175,7 +191,8 @@ class MidiScorePlayer(
                 {
                     when (it.kind) {
                         EventKind.NoteOff -> 0
-                        EventKind.Sustain, EventKind.Expression, EventKind.Pressure -> 1
+                        EventKind.Sustain, EventKind.Expression, EventKind.Pressure,
+                        EventKind.Bend, EventKind.ModWheel -> 1
                         EventKind.NoteOn -> 2
                     }
                 },
