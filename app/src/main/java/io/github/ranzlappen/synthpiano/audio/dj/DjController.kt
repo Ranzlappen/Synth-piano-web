@@ -69,7 +69,7 @@ class DjDeckUiState {
     var filter: Float by mutableFloatStateOf(0f)
 
     /** Hot-cue points in track ms; null = slot unset. */
-    var hotCues: List<Int?> by mutableStateOf(List(HOT_CUE_SLOTS) { null })
+    var hotCues: List<Int?> by mutableStateOf(List(DjController.HOT_CUE_SLOTS) { null })
 
     /** Detected track tempo in BPM at 0% pitch; null when unknown. */
     var bpm: Float? by mutableStateOf(null)
